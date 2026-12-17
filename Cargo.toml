@@ -3,5 +3,42 @@ name = "zeedle-gpui"
 version = "0.1.0"
 edition = "2024"
 
+[features]
+offscreen = ["gpui-kit/test-support"]
+
 [dependencies]
-gpui-kit = { version = "0.12", default-features = false, features = ["gpui-fast", "component", "assets"] }
+chrono = "0.4"
+env_logger = "0.11"
+gpui-kit = { version = "1", default-features = false, features = ["gpui-fast", "component", "assets"] }
+home = "0.5"
+log = "0.4"
+lofty = "0.24"
+rodio = "0.22.2"
+rustfft = "6.2"
+rfd = "0.15"
+serde = { version = "1", features = ["derive"] }
+toml = "0.8"
+
+[target.'cfg(windows)'.dependencies]
+raw-window-handle = "0.6"
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_System_LibraryLoader",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[dev-dependencies]
+gpui-kit = { version = "1", default-features = false, features = ["gpui-fast", "component", "assets", "test-support"] }
+
+[build-dependencies]
+embed-resource = "3"
+
+# gpui-fast-windows 0.1.23 leaves a pending VSync frame request stranded when a
+# window is hidden, minimized, or DWM-cloaked, so the window stops redrawing
+# after it becomes presentable again. Vendor the crate with upstream's fix
+# (longbridge/gpui-fast#268) until a release includes it.
+[patch.crates-io]
+gpui-fast-windows = { path = "vendor/gpui-fast-windows" }
+
