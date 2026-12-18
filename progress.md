@@ -112,6 +112,8 @@ GPUI 版本的五个页面、播放器、歌词、设置、元数据编辑和本
 
 - 标题栏关闭按钮悬浮铺满窗口边缘修复（2026-12-18）：应用根容器额外添加的 `border_1()` 会在 GPUI Kit 自带窗口边框内侧再缩进 1px，导致关闭按钮的红色悬浮背景在顶部和右侧无法贴到窗口边缘、出现灰色细缝。移除重复的根边框，交由 GPUI Kit 窗口边框统一负责外轮廓；新增 `title_bar_controls_fill_the_window_edge` 断言标题栏与关闭按钮贴齐视口顶边/右边。离屏 hover 截图复核红色背景已铺满顶边与右边，`cargo test --features offscreen` 64 项通过。
 
+- gpui-pre 按需渲染优化（2026-12-18）：保持 `gpui-pre` 后端，不使用 `gpui-fast`；对 `gpui_platform_windows` 0.3.0 打 vendored 补丁：新增共享 `FrameWake` 条件变量，空闲时让 `VSyncProvider` 线程休眠，实现 `frame_waker` / `schedule_frame`，仅在 GPUI 真正请求重绘时等待 vsync、检测设备丢失并按需 `RedrawWindow`；停止/释放时唤醒线程。Release 隐藏/离屏空闲 20s CPU 0ms，私有工作集 20.9MB（隐藏）/ 26.9MB（离屏可见）。
+
 ## 环境限制（无代码待办）
 
 - **多显示器/DPI**：当前环境只有单显示器 1920×1080、系统 DPI 115（125% 缩放）；最小化/最大化/恢复/关闭与托盘行为已通过真实窗口验证，但多显示器、跨屏窗口恢复无法在当前环境复核。参考项目本身也不持久化窗口位置。
