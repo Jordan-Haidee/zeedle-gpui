@@ -2325,12 +2325,14 @@ impl AppView {
                             .bg(thumb_border)
                             .child(
                                 div()
+                                    .id("progress-thumb-indicator")
+                                    .test_support()
                                     .absolute()
-                                    .top(px(3.))
-                                    .left(px(3.))
-                                    .size(px(14.))
+                                    .inset_0()
                                     .rounded_full()
-                                    .bg(primary),
+                                    .bg(primary)
+                                    .border_3()
+                                    .border_color(thumb_border),
                             )
                             .child(
                                 div()
@@ -2629,12 +2631,14 @@ impl AppView {
                                                         .bg(page)
                                                         .child(
                                                             div()
+                                                                .id("volume-thumb-indicator")
+                                                                .test_support()
                                                                 .absolute()
-                                                                .top(px(1.))
-                                                                .left(px(1.))
-                                                                .size(px(8.))
+                                                                .inset_0()
                                                                 .rounded_full()
-                                                                .bg(primary),
+                                                                .bg(primary)
+                                                                .border_1()
+                                                                .border_color(page),
                                                         ),
                                                 )
                                                 .child(
@@ -3936,11 +3940,13 @@ mod ui_tests {
             }
             let track = window.find("progress-seek").bounds().size;
             let fill = window.find("progress-fill").bounds().size;
-            let thumb = window.find("progress-thumb").bounds().size;
+            let thumb = window.find("progress-thumb").bounds();
+            let indicator = window.find("progress-thumb-indicator").bounds();
             assert_eq!(track.height.as_f32(), 4.0);
             assert_eq!(fill.height.as_f32(), 3.0);
-            assert_eq!(thumb.width.as_f32(), 20.0);
-            assert_eq!(thumb.height.as_f32(), 20.0);
+            assert_eq!(thumb.size.width.as_f32(), 20.0);
+            assert_eq!(thumb.size.height.as_f32(), 20.0);
+            assert_eq!(indicator, thumb);
         })
         .unwrap();
     }

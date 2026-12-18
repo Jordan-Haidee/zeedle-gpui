@@ -108,6 +108,8 @@ GPUI 版本的五个页面、播放器、歌词、设置、元数据编辑和本
 - 后端切换（2026-12-18）：以稳定性为主，暂切回 GPUI Kit 默认的 `gpui-pre` 官方后端（`features = ["gpui-pre", "component", "assets"]`，dev-dependency 同步），移除 `[patch.crates-io]` 与 `vendor/gpui-fast-windows`。gpui-fast 的 VSync 补丁保留在 commit `9a6d3ad`，需重启 gpui-fast 时从该提交恢复。切回后 `cargo test --features offscreen` 62 项通过，无代码改动。
 - 音量滑块溢出修复（2026-12-18）：音量滑块缩略块构建链在 `.absolute()` 之后又调用了 `.relative()`，覆盖了绝对定位，使缩略块进入普通流并随 `bottom(relative(volume))` 偏移到播放控制面板上方（与轨道脱节，视觉上像滑块溢出面板）。删除音量与进度缩略块末尾多余的 `.relative()`，恢复绝对定位；新增 `volume_slider_stays_inside_the_player_controls` 断言轨道/缩略块/填充均位于 `volume-control` 内且缩略块随音量值定位。离屏截图 `target/verify-volume-pre-fix.png` 复核通过；`cargo test --features offscreen` 63 项通过。
 
+- 滑块指示圆点居中修复（2026-12-18）：播放进度与音量缩略块此前在 20px/10px 父圆内用绝对定位（top/left 3px 或 1px）叠加固定像素的内圆；在 120% 等非整数 DPI 缩放下父子矩形各自栅格化，内圆偏移取整后出现 1 物理像素偏心。改为在铺满父圆的单个圆上使用 `border_3()`/`border_1()` 绘制外环、`bg(primary)` 作为内圆（与参考 `size-5 border-[3px]` / `size-2.5 border` 结构一致），并新增 `progress-thumb-indicator` 铺满父圆的回归断言；离屏截图复核环宽对称居中，`cargo test --features offscreen` 63 项通过。
+
 ## 环境限制（无代码待办）
 
 - **多显示器/DPI**：当前环境只有单显示器 1920×1080、系统 DPI 115（125% 缩放）；最小化/最大化/恢复/关闭与托盘行为已通过真实窗口验证，但多显示器、跨屏窗口恢复无法在当前环境复核。参考项目本身也不持久化窗口位置。
