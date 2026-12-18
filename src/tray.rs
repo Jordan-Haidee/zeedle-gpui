@@ -1,4 +1,4 @@
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::{Arc, Mutex};
 
 use gpui_kit::Window;
 
@@ -17,7 +17,7 @@ pub enum TrayCommand {
 }
 
 pub struct TrayController {
-    commands: mpsc::Receiver<TrayCommand>,
+    commands: async_channel::Receiver<TrayCommand>,
     labels: Arc<Mutex<TrayLabels>>,
     hwnd: isize,
 }
@@ -35,8 +35,8 @@ impl TrayController {
         }
     }
 
-    pub fn try_recv(&self) -> Option<TrayCommand> {
-        self.commands.try_recv().ok()
+    pub fn receiver(&self) -> async_channel::Receiver<TrayCommand> {
+        self.commands.clone()
     }
 
     pub fn set_labels(&self, labels: TrayLabels) {
@@ -87,6 +87,8 @@ pub fn show_window(hwnd: isize) {
 mod windows {
     use std::{ffi::c_void, ptr, sync::Arc, sync::Mutex, sync::mpsc, time::Duration};
 
+    use async_channel::{Sender, unbounded};
+
     use windows_sys::Win32::{
         Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM},
         System::LibraryLoader::GetModuleHandleW,
@@ -118,7 +120,7 @@ mod windows {
     const MENU_EXIT: usize = 3;
 
     struct TrayContext {
-        commands: mpsc::Sender<TrayCommand>,
+        commands: Sender<TrayCommand>,
         labels: Arc<Mutex<TrayLabels>>,
         notify: NOTIFYICONDATAW,
         taskbar_created: u32,
@@ -136,7 +138,7 @@ mod windows {
 
     pub(super) fn spawn(labels: TrayLabels) -> Result<TrayController, String> {
         let (ready_tx, ready_rx) = mpsc::channel();
-        let (command_tx, command_rx) = mpsc::channel();
+        let (command_tx, command_rx) = unbounded();
         let labels = Arc::new(Mutex::new(labels));
         let thread_labels = Arc::clone(&labels);
         std::thread::Builder::new()
@@ -189,7 +191,7 @@ mod windows {
 
     fn run_tray_thread(
         labels: Arc<Mutex<TrayLabels>>,
-        commands: mpsc::Sender<TrayCommand>,
+        commands: Sender<TrayCommand>,
         ready: mpsc::Sender<Result<isize, String>>,
     ) -> Result<(), String> {
         let class_name = wide("ZeedleTrayWindow");
@@ -337,7 +339,7 @@ mod windows {
             TRAY_MESSAGE => {
                 match lparam as u32 {
                     WM_LBUTTONUP => {
-                        let _ = context.commands.send(TrayCommand::ShowWindow);
+                        let _ = context.commands.try_send(TrayCommand::ShowWindow);
                     }
                     WM_RBUTTONUP | WM_CONTEXTMENU => show_menu(hwnd, context),
                     _ => {}
@@ -398,13 +400,13 @@ mod windows {
 
         match command {
             MENU_SHOW => {
-                let _ = context.commands.send(TrayCommand::ShowWindow);
+                let _ = context.commands.try_send(TrayCommand::ShowWindow);
             }
             MENU_RESCAN => {
-                let _ = context.commands.send(TrayCommand::RescanSongs);
+                let _ = context.commands.try_send(TrayCommand::RescanSongs);
             }
             MENU_EXIT => {
-                let _ = context.commands.send(TrayCommand::Exit);
+                let _ = context.commands.try_send(TrayCommand::Exit);
             }
             _ => {}
         }

@@ -3,7 +3,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex, OnceLock,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU32, Ordering},
         mpsc,
     },
     thread,
@@ -37,7 +37,7 @@ impl Default for PlaybackState {
 }
 
 enum Command {
-    Load(PathBuf, bool),
+    Load(PathBuf, bool, f32),
     Stop,
     Toggle,
     Seek(f32),
@@ -52,13 +52,24 @@ struct Backend {
 }
 
 static BACKEND: OnceLock<Backend> = OnceLock::new();
+/// Desired values survive before the audio device is opened so an idle or
+/// restored-paused window never creates the output stream just to remember settings.
+static VOLUME_BITS: AtomicU32 = AtomicU32::new(0x3f80_0000);
+static SPECTRUM_ENABLED: AtomicBool = AtomicBool::new(true);
+
+fn desired_volume() -> f32 {
+    f32::from_bits(VOLUME_BITS.load(Ordering::Relaxed)).clamp(0.0, 1.0)
+}
 
 fn backend() -> &'static Backend {
     BACKEND.get_or_init(|| {
         let (tx, rx) = mpsc::channel();
-        let state = Arc::new(Mutex::new(PlaybackState::default()));
+        let state = Arc::new(Mutex::new(PlaybackState {
+            volume: desired_volume(),
+            ..Default::default()
+        }));
         let spectrum = Arc::new(Mutex::new(default_spectrum()));
-        let spectrum_enabled = Arc::new(AtomicBool::new(true));
+        let spectrum_enabled = Arc::new(AtomicBool::new(SPECTRUM_ENABLED.load(Ordering::Relaxed)));
         let (fft_tx, fft_rx) = mpsc::sync_channel::<SpectrumChunk>(4);
         try_start_spectrum_worker(fft_rx, Arc::clone(&spectrum), Arc::clone(&spectrum_enabled));
         let thread_state = Arc::clone(&state);
@@ -84,84 +95,126 @@ fn backend() -> &'static Backend {
                 let mut last_update = Instant::now();
 
                 loop {
-                    match rx.recv_timeout(Duration::from_millis(60)) {
-                        Ok(Command::Load(path, autoplay)) => {
-                            log::info!("loading audio file: {}", path.display());
-                            let result = File::open(&path)
-                                .map_err(|error| error.to_string())
-                                .and_then(|file| {
-                                    Decoder::try_from(file).map_err(|error| error.to_string())
-                                });
-                            match (player.as_ref(), result) {
-                                (Some(player), Ok(source)) => {
-                                    active_duration =
-                                        source.total_duration().map_or(0.0, |d| d.as_secs_f32());
-                                    player.clear();
-                                    player.pause();
-                                    player.append(TapSource::new(
-                                        source,
-                                        fft_tx.clone(),
-                                        Arc::clone(&thread_spectrum_enabled),
-                                    ));
-                                    player.set_volume(thread_state.lock().unwrap().volume);
-                                    if autoplay {
+                    // Only the playing stream needs periodic position sampling.
+                    // Paused or empty players sleep on the command channel, so
+                    // idle and restored-paused windows wake no worker thread.
+                    let playing = player
+                        .as_ref()
+                        .is_some_and(|player| !player.empty() && !player.is_paused());
+                    let command = if playing {
+                        match rx.recv_timeout(Duration::from_millis(80)) {
+                            Ok(command) => Some(command),
+                            Err(mpsc::RecvTimeoutError::Timeout) => None,
+                            Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                        }
+                    } else {
+                        match rx.recv() {
+                            Ok(command) => Some(command),
+                            Err(_) => break,
+                        }
+                    };
+
+                    if let Some(command) = command {
+                        match command {
+                            Command::Load(path, autoplay, start) => {
+                                log::info!("loading audio file: {}", path.display());
+                                let result = File::open(&path)
+                                    .map_err(|error| error.to_string())
+                                    .and_then(|file| {
+                                        Decoder::try_from(file).map_err(|error| error.to_string())
+                                    });
+                                match (player.as_ref(), result) {
+                                    (Some(player), Ok(source)) => {
+                                        active_duration = source
+                                            .total_duration()
+                                            .map_or(0.0, |d| d.as_secs_f32());
+                                        player.clear();
+                                        player.pause();
+                                        player.append(TapSource::new(
+                                            source,
+                                            fft_tx.clone(),
+                                            Arc::clone(&thread_spectrum_enabled),
+                                        ));
+                                        player.set_volume(thread_state.lock().unwrap().volume);
+                                        let start = start.clamp(0.0, active_duration.max(0.0));
+                                        let seek_error = if start > 0.0 {
+                                            player
+                                                .try_seek(Duration::from_secs_f32(start))
+                                                .err()
+                                                .map(|error| error.to_string())
+                                        } else {
+                                            None
+                                        };
+                                        if autoplay {
+                                            player.play();
+                                        }
+                                        let mut state = thread_state.lock().unwrap();
+                                        state.position = start;
+                                        state.duration = active_duration;
+                                        state.paused = !autoplay;
+                                        state.error.clear();
+                                        if let Some(error) = seek_error {
+                                            log::error!("failed to seek to {start}s: {error}");
+                                            state.error = error;
+                                        }
+                                    }
+                                    (_, Err(error)) => {
+                                        log::error!("failed to load {}: {error}", path.display());
+                                        thread_state.lock().unwrap().error = error;
+                                    }
+                                    (None, Ok(_)) => {}
+                                }
+                            }
+                            Command::Toggle => {
+                                if let Some(player) = player.as_ref()
+                                    && !player.empty()
+                                {
+                                    if player.is_paused() {
                                         player.play();
+                                    } else {
+                                        player.pause();
                                     }
                                     let mut state = thread_state.lock().unwrap();
-                                    state.position = 0.0;
-                                    state.duration = active_duration;
-                                    state.paused = !autoplay;
-                                    state.error.clear();
-                                }
-                                (_, Err(error)) => {
-                                    log::error!("failed to load {}: {error}", path.display());
-                                    thread_state.lock().unwrap().error = error;
-                                }
-                                (None, Ok(_)) => {}
-                            }
-                        }
-                        Ok(Command::Toggle) => {
-                            if let Some(player) = player.as_ref()
-                                && !player.empty()
-                            {
-                                if player.is_paused() {
-                                    player.play();
-                                } else {
-                                    player.pause();
+                                    state.position = player.get_pos().as_secs_f32();
+                                    state.paused = player.is_paused();
                                 }
                             }
-                        }
-                        Ok(Command::Stop) => {
-                            if let Some(player) = player.as_ref() {
-                                player.clear();
+                            Command::Stop => {
+                                if let Some(player) = player.as_ref() {
+                                    player.clear();
+                                }
+                                active_duration = 0.0;
+                                let mut state = thread_state.lock().unwrap();
+                                state.position = 0.0;
+                                state.duration = 0.0;
+                                state.paused = true;
                             }
-                            active_duration = 0.0;
-                            let mut state = thread_state.lock().unwrap();
-                            state.position = 0.0;
-                            state.duration = 0.0;
-                            state.paused = true;
-                        }
-                        Ok(Command::Seek(seconds)) => {
-                            if let Some(player) = player.as_ref()
-                                && !player.empty()
-                                && let Err(error) =
-                                    player.try_seek(Duration::from_secs_f32(seconds.max(0.0)))
-                            {
-                                log::error!("failed to seek to {seconds}s: {error}");
-                                thread_state.lock().unwrap().error = error.to_string();
+                            Command::Seek(seconds) => {
+                                if let Some(player) = player.as_ref()
+                                    && !player.empty()
+                                {
+                                    let target = seconds.max(0.0);
+                                    match player.try_seek(Duration::from_secs_f32(target)) {
+                                        Ok(()) => {
+                                            thread_state.lock().unwrap().position = target;
+                                        }
+                                        Err(error) => {
+                                            log::error!("failed to seek to {seconds}s: {error}");
+                                            thread_state.lock().unwrap().error = error.to_string();
+                                        }
+                                    }
+                                }
+                            }
+                            Command::Volume(volume) => {
+                                if let Some(player) = player.as_ref() {
+                                    player.set_volume(volume);
+                                }
+                                thread_state.lock().unwrap().volume = volume;
                             }
                         }
-                        Ok(Command::Volume(volume)) => {
-                            if let Some(player) = player.as_ref() {
-                                player.set_volume(volume);
-                            }
-                            thread_state.lock().unwrap().volume = volume;
-                        }
-                        Err(mpsc::RecvTimeoutError::Disconnected) => break,
-                        Err(mpsc::RecvTimeoutError::Timeout) => {}
                     }
 
-                    if last_update.elapsed() >= Duration::from_millis(80) {
+                    if playing && last_update.elapsed() >= Duration::from_millis(80) {
                         if let Some(player) = player.as_ref() {
                             let mut state = thread_state.lock().unwrap();
                             if !player.empty() {
@@ -187,38 +240,60 @@ fn backend() -> &'static Backend {
 }
 
 pub(crate) fn play(path: &Path, autoplay: bool) {
+    play_at(path, autoplay, 0.0);
+}
+
+pub(crate) fn play_at(path: &Path, autoplay: bool, start_seconds: f32) {
     let _ = backend()
         .tx
-        .send(Command::Load(PathBuf::from(path), autoplay));
+        .send(Command::Load(PathBuf::from(path), autoplay, start_seconds));
 }
 
 pub(crate) fn stop() {
-    let _ = backend().tx.send(Command::Stop);
+    if let Some(backend) = BACKEND.get() {
+        let _ = backend.tx.send(Command::Stop);
+    }
 }
 
 pub(crate) fn toggle() {
-    let _ = backend().tx.send(Command::Toggle);
+    if let Some(backend) = BACKEND.get() {
+        let _ = backend.tx.send(Command::Toggle);
+    }
 }
 
 pub(crate) fn seek(seconds: f32) {
-    let _ = backend().tx.send(Command::Seek(seconds));
+    if let Some(backend) = BACKEND.get() {
+        let _ = backend.tx.send(Command::Seek(seconds));
+    }
 }
 
 pub(crate) fn set_volume(volume: f32) {
-    let _ = backend().tx.send(Command::Volume(volume.clamp(0.0, 1.0)));
+    let volume = volume.clamp(0.0, 1.0);
+    VOLUME_BITS.store(volume.to_bits(), Ordering::Relaxed);
+    if let Some(backend) = BACKEND.get() {
+        let _ = backend.tx.send(Command::Volume(volume));
+    }
 }
 
 pub(crate) fn set_spectrum_enabled(enabled: bool) {
-    let backend = backend();
-    backend.spectrum_enabled.store(enabled, Ordering::Relaxed);
-    if !enabled {
-        *backend.spectrum.lock().unwrap() = default_spectrum();
+    SPECTRUM_ENABLED.store(enabled, Ordering::Relaxed);
+    if let Some(backend) = BACKEND.get() {
+        backend.spectrum_enabled.store(enabled, Ordering::Relaxed);
+        if !enabled {
+            *backend.spectrum.lock().unwrap() = default_spectrum();
+        }
     }
 }
 
 pub(crate) fn state() -> PlaybackState {
-    let backend = backend();
-    let mut state = backend.state.lock().unwrap().clone();
-    state.spectrum = backend.spectrum.lock().unwrap().clone();
-    state
+    if let Some(backend) = BACKEND.get() {
+        let mut state = backend.state.lock().unwrap().clone();
+        state.spectrum = backend.spectrum.lock().unwrap().clone();
+        state
+    } else {
+        PlaybackState {
+            volume: desired_volume(),
+            ..Default::default()
+        }
+    }
 }

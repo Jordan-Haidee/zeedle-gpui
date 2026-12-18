@@ -62,6 +62,8 @@ struct AppView {
     show_spectrum: bool,
     loading: bool,
     playback_started: bool,
+    audio_loaded: bool,
+    playback_poll_running: bool,
     handled_end: bool,
     cover: Option<Arc<gpui_kit::Image>>,
     spectrum: Vec<f32>,
@@ -81,9 +83,9 @@ struct AppView {
     lyrics_last_scroll_offset: Option<f32>,
     lyrics_manual_scroll_until: Option<Instant>,
     lyrics_ignore_programmatic_until: Option<Instant>,
-    gallery_scroll: ScrollHandle,
+    gallery_scroll: UniformListScrollHandle,
     gallery_scroll_restored: bool,
-    search_scroll: ScrollHandle,
+    search_scroll: UniformListScrollHandle,
     settings_scroll: ScrollHandle,
     editor: Option<MetadataEditor>,
     delete_target: Option<Song>,
@@ -207,6 +209,8 @@ impl AppView {
             show_spectrum: true,
             loading: false,
             playback_started: false,
+            audio_loaded: false,
+            playback_poll_running: false,
             handled_end: false,
             cover: None,
             spectrum: Vec::new(),
@@ -226,9 +230,9 @@ impl AppView {
             lyrics_last_scroll_offset: None,
             lyrics_manual_scroll_until: None,
             lyrics_ignore_programmatic_until: None,
-            gallery_scroll: ScrollHandle::new(),
+            gallery_scroll: UniformListScrollHandle::new(),
             gallery_scroll_restored: false,
-            search_scroll: ScrollHandle::new(),
+            search_scroll: UniformListScrollHandle::new(),
             settings_scroll: ScrollHandle::new(),
             editor: None,
             delete_target: None,
@@ -318,8 +322,7 @@ impl AppView {
             } else {
                 view.start_library(window, cx);
             }
-            view.start_playback_poll(window, cx);
-            view.start_tray_command_poll(window, cx);
+            view.start_tray_command_listener(window, cx);
         }
         view
     }
@@ -443,7 +446,8 @@ impl AppView {
         self.gallery_scroll_restored = true;
         let index = (self.config.gallery_viewport_y.max(0.0) / 30.0).floor() as usize;
         if index > 0 {
-            self.gallery_scroll.scroll_to_top_of_item(index);
+            self.gallery_scroll
+                .scroll_to_item(index, ScrollStrategy::Top);
         }
     }
     fn current_song(&self) -> Option<&Song> {
@@ -488,25 +492,30 @@ impl AppView {
         })
         .detach();
     }
-    fn start_playback_poll(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn ensure_playback_poll(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.persist_config || self.playback_poll_running {
+            return;
+        }
+        self.playback_poll_running = true;
         cx.spawn_in(window, async move |this, cx| {
             loop {
                 cx.background_executor()
                     .timer(Duration::from_millis(120))
                     .await;
-                let Ok(started) = this.update_in(cx, |view, _, _| view.playback_started) else {
-                    break;
-                };
-                if !started {
-                    continue;
-                }
-                let state = audio::state();
-                if this
-                    .update_in(cx, |view, window, cx| {
-                        view.apply_playback(state, window, cx)
-                    })
-                    .is_err()
-                {
+                let keep_running = this.update_in(cx, |view, window, cx| {
+                    if !view.playback_started || !view.audio_loaded || view.paused {
+                        view.playback_poll_running = false;
+                        return false;
+                    }
+                    let state = audio::state();
+                    view.apply_playback(state, window, cx);
+                    if view.paused || !view.playback_started || !view.audio_loaded {
+                        view.playback_poll_running = false;
+                        return false;
+                    }
+                    true
+                });
+                if !matches!(keep_running, Ok(true)) {
                     break;
                 }
             }
@@ -520,41 +529,30 @@ impl AppView {
             exit: self.t("Exit"),
         }
     }
-    fn start_tray_command_poll(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.tray.is_none() {
+    fn start_tray_command_listener(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(tray) = &self.tray else {
             return;
-        }
+        };
+        let commands = tray.receiver();
         cx.spawn_in(window, async move |this, cx| {
-            loop {
-                cx.background_executor()
-                    .timer(Duration::from_millis(100))
-                    .await;
+            while let Ok(command) = commands.recv().await {
                 let result = this.update_in(cx, |view, window, cx| {
-                    let mut commands = Vec::new();
-                    if let Some(tray) = &view.tray {
-                        while let Some(command) = tray.try_recv() {
-                            commands.push(command);
-                        }
-                    }
                     let mut exit = false;
-                    for command in commands {
-                        match command {
-                            tray::TrayCommand::ShowWindow => {
-                                if let Some(hwnd) = view.hwnd {
-                                    tray::show_window(hwnd);
-                                }
-                                window.activate_window();
-                                window.focus(&view.focus, cx);
+                    match command {
+                        tray::TrayCommand::ShowWindow => {
+                            if let Some(hwnd) = view.hwnd {
+                                tray::show_window(hwnd);
                             }
-                            tray::TrayCommand::RescanSongs => {
-                                log::info!("rescanning songs from the system tray");
-                                view.start_library(window, cx);
-                            }
-                            tray::TrayCommand::Exit => {
-                                log::info!("exiting from the system tray");
-                                exit = true;
-                                break;
-                            }
+                            window.activate_window();
+                            window.focus(&view.focus, cx);
+                        }
+                        tray::TrayCommand::RescanSongs => {
+                            log::info!("rescanning songs from the system tray");
+                            view.start_library(window, cx);
+                        }
+                        tray::TrayCommand::Exit => {
+                            log::info!("exiting from the system tray");
+                            exit = true;
                         }
                     }
                     if exit {
@@ -607,13 +605,7 @@ impl AppView {
         self.lyrics = lyrics::read_lyrics(&song.path);
         self.cover = library::cover(&song.path);
         self.reset_lyrics_scroll();
-        if self.persist_config {
-            audio::play(&song.path, false);
-            if restore_progress > 0.0 {
-                audio::seek(restore_progress);
-            }
-            audio::set_spectrum_enabled(self.show_spectrum);
-        }
+        self.audio_loaded = false;
         self.sync_progress_slider(window, cx);
     }
     fn stop_playback(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -622,6 +614,7 @@ impl AppView {
         self.position_seconds = 0.0;
         self.paused = true;
         self.playback_started = false;
+        self.audio_loaded = false;
         self.handled_end = false;
         self.lyrics.clear();
         self.cover = None;
@@ -657,6 +650,8 @@ impl AppView {
             audio::play(&song.path, true);
             audio::set_volume(self.volume);
             audio::set_spectrum_enabled(self.show_spectrum);
+            self.audio_loaded = true;
+            self.ensure_playback_poll(window, cx);
         }
         self.sync_progress_slider(window, cx);
         self.persist_config();
@@ -755,10 +750,21 @@ impl AppView {
             }
             return;
         }
+        let starting = self.paused;
         if self.persist_config {
-            audio::toggle();
+            if self.audio_loaded {
+                audio::toggle();
+            } else if starting && let Some(path) = self.current_path.clone() {
+                audio::play_at(&path, true, self.position_seconds);
+                audio::set_volume(self.volume);
+                audio::set_spectrum_enabled(self.show_spectrum);
+                self.audio_loaded = true;
+            }
         }
         self.paused = !self.paused;
+        if !self.paused {
+            self.ensure_playback_poll(window, cx);
+        }
         if self.paused {
             self.persist_config();
         }
@@ -1236,113 +1242,138 @@ impl AppView {
         &self,
         rows: Vec<&Song>,
         gallery: bool,
-        window: &mut Window,
+        _window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Div {
-        let edit_label = self.t("Edit metadata…");
-        let delete_label = self.t("Delete song…");
+        let edit_label = SharedString::from(self.t("Edit metadata…"));
+        let delete_label = SharedString::from(self.t("Delete song…"));
         let scroll = if gallery {
             self.gallery_scroll.clone()
         } else {
             self.search_scroll.clone()
         };
-        let mut list = div()
-            .id(if gallery {
-                "gallery-song-list"
-            } else {
-                "search-song-list"
-            })
+        let songs: Rc<Vec<Song>> = Rc::new(rows.into_iter().cloned().collect());
+        let item_count = songs.len();
+        let list_id = if gallery {
+            "gallery-song-list"
+        } else {
+            "search-song-list"
+        };
+        let render = {
+            let songs = Rc::clone(&songs);
+            let edit_label = edit_label.clone();
+            let delete_label = delete_label.clone();
+            cx.processor(
+                move |this: &mut AppView, range: std::ops::Range<usize>, window, cx| {
+                    range
+                        .map(|index| {
+                            let song = &songs[index];
+                            let duration =
+                                format!("{:02}:{:02}", song.seconds / 60, song.seconds % 60);
+                            let playing = this
+                                .current_path
+                                .as_ref()
+                                .is_some_and(|path| AppView::same_song_path(path, &song.path));
+                            let primary = cx.theme().primary;
+                            let foreground = cx.theme().foreground;
+                            let text_color = if playing { primary } else { foreground };
+                            let background = cx.theme().accent;
+                            let focus = window.use_keyed_state(
+                                SharedString::from(format!("song-focus:{}", song.id)),
+                                cx,
+                                |_, cx| cx.focus_handle().tab_stop(true),
+                            );
+                            let ring = cx.theme().ring;
+                            let details = format!("{} — {}", song.title, song.artist);
+                            let row_song = song.clone();
+                            let edit_song = song.clone();
+                            let delete_song = song.clone();
+                            let row_edit_label = edit_label.clone();
+                            let row_delete_label = delete_label.clone();
+                            let edit_handler =
+                                Rc::new(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                                    this.begin_edit(edit_song.clone(), window, cx);
+                                }));
+                            let delete_handler =
+                                Rc::new(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                                    this.delete_target = Some(delete_song.clone());
+                                    window.focus(&this.focus, cx);
+                                    cx.notify();
+                                }));
+                            div()
+                                .id(SharedString::from(format!("song:{}", song.id)))
+                                .test_support()
+                                .track_focus(focus.read(cx))
+                                .role(Role::ListItem)
+                                .aria_label(details.clone())
+                                .focus_visible(|style| style.border_1().border_color(ring))
+                                .on_click(cx.listener(
+                                    move |this, event: &ClickEvent, window, cx| {
+                                        if event.click_count() == 2 {
+                                            this.play_song(row_song.clone(), true, window, cx);
+                                        }
+                                    },
+                                ))
+                                .w_full()
+                                .h(rems(30.0 / 16.0))
+                                .flex()
+                                .items_center()
+                                .when(playing, |row| row.bg(background))
+                                .hover(|style| style.bg(cx.theme().list_hover))
+                                .child(
+                                    AppView::song_cell(
+                                        format!("title:{}", song.id),
+                                        song.title.clone(),
+                                    )
+                                    .text_color(text_color)
+                                    .when(playing, |cell| cell.font_weight(FontWeight::SEMIBOLD)),
+                                )
+                                .child(
+                                    AppView::song_cell(
+                                        format!("artist:{}", song.id),
+                                        song.artist.clone(),
+                                    )
+                                    .text_color(text_color),
+                                )
+                                .child(
+                                    AppView::song_cell(format!("duration:{}", song.id), duration)
+                                        .text_color(text_color),
+                                )
+                                .context_menu(move |menu, _, _| {
+                                    let edit = edit_handler.clone();
+                                    let delete = delete_handler.clone();
+                                    let edit_label = row_edit_label.clone();
+                                    let delete_label = row_delete_label.clone();
+                                    menu.item(
+                                        PopupMenuItem::new(edit_label).on_click(
+                                            move |event, window, cx| edit(event, window, cx),
+                                        ),
+                                    )
+                                    .separator()
+                                    .item(
+                                        PopupMenuItem::new(delete_label).danger().on_click(
+                                            move |event, window, cx| delete(event, window, cx),
+                                        ),
+                                    )
+                                })
+                        })
+                        .collect::<Vec<_>>()
+                },
+            )
+        };
+        let mut list = uniform_list(list_id, item_count, render)
+            .track_scroll(&scroll)
             .test_support()
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, _, window, cx| window.focus(&this.focus, cx)),
-            )
-            .overflow_y_scroll()
-            .track_scroll(&scroll);
+            );
         if gallery {
             let gallery_scroll = scroll.clone();
             list = list.on_scroll(cx.listener(move |this, _, _, _| {
-                this.config.gallery_viewport_y = (-gallery_scroll.offset().y.as_f32()).max(0.0);
+                this.config.gallery_viewport_y =
+                    (-gallery_scroll.0.borrow().base_handle.offset().y.as_f32()).max(0.0);
             }));
-        }
-        for song in rows {
-            let duration = format!("{:02}:{:02}", song.seconds / 60, song.seconds % 60);
-            let playing = self
-                .current_path
-                .as_ref()
-                .is_some_and(|path| Self::same_song_path(path, &song.path));
-            let primary = cx.theme().primary;
-            let foreground = cx.theme().foreground;
-            let text_color = if playing { primary } else { foreground };
-            let background = cx.theme().accent;
-            let focus = window.use_keyed_state(
-                SharedString::from(format!("song-focus:{}", song.id)),
-                cx,
-                |_, cx| cx.focus_handle().tab_stop(true),
-            );
-            let ring = cx.theme().ring;
-            let details = format!("{} — {}", song.title, song.artist);
-            let row_song = song.clone();
-            let edit_song = song.clone();
-            let delete_song = song.clone();
-            let row_edit_label = edit_label.clone();
-            let row_delete_label = delete_label.clone();
-            let edit_handler = Rc::new(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                this.begin_edit(edit_song.clone(), window, cx);
-            }));
-            let delete_handler = Rc::new(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                this.delete_target = Some(delete_song.clone());
-                window.focus(&this.focus, cx);
-                cx.notify();
-            }));
-            list = list.child(
-                div()
-                    .id(SharedString::from(format!("song:{}", song.id)))
-                    .test_support()
-                    .track_focus(focus.read(cx))
-                    .role(Role::ListItem)
-                    .aria_label(details.clone())
-                    .focus_visible(|style| style.border_1().border_color(ring))
-                    .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
-                        if event.click_count() == 2 {
-                            this.play_song(row_song.clone(), true, window, cx);
-                        }
-                    }))
-                    .h(rems(30.0 / 16.0))
-                    .flex()
-                    .items_center()
-                    .when(playing, |row| row.bg(background))
-                    .hover(|style| style.bg(cx.theme().list_hover))
-                    .child(
-                        Self::song_cell(format!("title:{}", song.id), song.title.clone())
-                            .text_color(text_color)
-                            .when(playing, |cell| cell.font_weight(FontWeight::SEMIBOLD)),
-                    )
-                    .child(
-                        Self::song_cell(format!("artist:{}", song.id), song.artist.clone())
-                            .text_color(text_color),
-                    )
-                    .child(
-                        Self::song_cell(format!("duration:{}", song.id), duration)
-                            .text_color(text_color),
-                    )
-                    .context_menu(move |menu, _, _| {
-                        let edit = edit_handler.clone();
-                        let delete = delete_handler.clone();
-                        let edit_label = row_edit_label.clone();
-                        let delete_label = row_delete_label.clone();
-                        menu.item(
-                            PopupMenuItem::new(edit_label)
-                                .on_click(move |event, window, cx| edit(event, window, cx)),
-                        )
-                        .separator()
-                        .item(
-                            PopupMenuItem::new(delete_label)
-                                .danger()
-                                .on_click(move |event, window, cx| delete(event, window, cx)),
-                        )
-                    }),
-            );
         }
         // Keep the scrollbar outside the scroll area. GPUI Fast's scroll layers
         // repaint a container's children at the scroll offset, so a scrollbar
@@ -1362,7 +1393,7 @@ impl AppView {
             .flex_col()
             .flex_1()
             .min_h_0()
-            .child(list.flex_1().min_h_0())
+            .child(list.flex_1().w_full().min_h_0())
             .child(
                 div()
                     .id(if gallery {
@@ -3294,6 +3325,7 @@ fn main() {
         };
         #[cfg(not(feature = "offscreen"))]
         let capture_size = size(px(900.), px(510.));
+        let hidden = std::env::var("ZEEDLE_HIDDEN").as_deref() == Ok("1");
         let preloaded_songs = if capture.is_none() {
             let started_at = Instant::now();
             let directory = startup_config.song_dir.clone();
@@ -3313,8 +3345,8 @@ fn main() {
         };
         let opening = open_window(
             WindowOptions {
-                show: capture.is_none(),
-                focus: capture.is_none(),
+                show: capture.is_none() && !hidden,
+                focus: capture.is_none() && !hidden,
                 window_min_size: Some(size(px(850.), px(500.))),
                 window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
                     None,
@@ -3504,6 +3536,9 @@ fn main() {
                                     .unwrap_or(140.0);
                                 app_view.update(cx, |view, cx| {
                                     view.gallery_scroll
+                                        .0
+                                        .borrow_mut()
+                                        .base_handle
                                         .set_offset(point(px(0.), px(-offset)));
                                     cx.notify();
                                 });
@@ -4483,12 +4518,27 @@ mod ui_tests {
         cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
             assert!(
-                view.read(cx).gallery_scroll.max_offset().y > px(0.),
+                view.read(cx)
+                    .gallery_scroll
+                    .0
+                    .borrow()
+                    .base_handle
+                    .max_offset()
+                    .y
+                    > px(0.),
                 "forty songs must overflow the gallery viewport"
             );
             let list = window.find("gallery-song-list").bounds();
             let bar = window.find("gallery-scrollbar");
             assert_eq!(bar.bounds(), list, "the bar overlays the list viewport");
+            assert!(
+                window.try_find("song:song-1").is_some(),
+                "the first visible row should be realized"
+            );
+            assert!(
+                window.try_find("song:song-40").is_none(),
+                "off-screen rows must stay virtualized"
+            );
             assert!(
                 !bar.path().iter().any(|segment| matches!(
                     segment,
@@ -4503,7 +4553,14 @@ mod ui_tests {
             window.pointer_move(from + point(px(0.), px(80.)), Some(MouseButton::Left), cx);
             window.render_frame(cx);
             assert!(
-                view.read(cx).gallery_scroll.offset().y < px(-40.),
+                view.read(cx)
+                    .gallery_scroll
+                    .0
+                    .borrow()
+                    .base_handle
+                    .offset()
+                    .y
+                    < px(-40.),
                 "dragging the thumb must keep seeking the list"
             );
             window.pointer_up(from + point(px(0.), px(80.)), MouseButton::Left, cx);
@@ -4514,7 +4571,16 @@ mod ui_tests {
                 cx,
             );
             window.render_frame(cx);
-            assert!(view.read(cx).gallery_scroll.offset().y < px(0.));
+            assert!(
+                view.read(cx)
+                    .gallery_scroll
+                    .0
+                    .borrow()
+                    .base_handle
+                    .offset()
+                    .y
+                    < px(0.)
+            );
             assert_eq!(
                 window.find("gallery-scrollbar").bounds(),
                 list,
@@ -4565,7 +4631,14 @@ mod ui_tests {
         cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
             assert!(
-                view.read(cx).search_scroll.max_offset().y > px(0.),
+                view.read(cx)
+                    .search_scroll
+                    .0
+                    .borrow()
+                    .base_handle
+                    .max_offset()
+                    .y
+                    > px(0.),
                 "forty search results must overflow the search viewport"
             );
             window.scroll(
@@ -4574,7 +4647,16 @@ mod ui_tests {
                 cx,
             );
             window.render_frame(cx);
-            assert!(view.read(cx).search_scroll.offset().y < px(0.));
+            assert!(
+                view.read(cx)
+                    .search_scroll
+                    .0
+                    .borrow()
+                    .base_handle
+                    .offset()
+                    .y
+                    < px(0.)
+            );
         })
         .unwrap();
     }

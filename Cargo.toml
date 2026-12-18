@@ -7,6 +7,7 @@ edition = "2024"
 offscreen = ["gpui-kit/test-support"]
 
 [dependencies]
+async-channel = "2"
 chrono = "0.4"
 env_logger = "0.11"
 gpui-kit = { version = "1", default-features = false, features = ["gpui-pre", "component", "assets"] }
