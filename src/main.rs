@@ -3118,8 +3118,6 @@ impl Render for AppView {
             .flex()
             .flex_col()
             .bg(panel)
-            .border_1()
-            .border_color(cx.theme().border)
             .text_color(foreground)
             .text_sm()
             .child(
@@ -4686,6 +4684,55 @@ mod ui_tests {
             assert!(!view.follow_system);
             assert!(!view.config.light_ui);
         });
+    }
+
+    #[gpui_kit::test]
+    async fn title_bar_controls_fill_the_window_edge(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            super::theme::apply(false, cx);
+        });
+        let (handle, _) = cx
+            .update(|cx| {
+                gpui_kit::open_window(
+                    WindowOptions {
+                        window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                            Default::default(),
+                            size(px(900.), px(510.)),
+                        ))),
+                        ..Default::default()
+                    },
+                    cx,
+                    |window, cx| {
+                        cx.new(|cx| {
+                            let mut view = AppView::new(window, cx);
+                            view.page = Page::Gallery;
+                            view
+                        })
+                    },
+                )
+            })
+            .await
+            .expect("open test window");
+        cx.update_window(handle, |_, window, cx| {
+            window.render_frame(cx);
+            let viewport = window.viewport_size();
+            let bar = window.find("title-bar").bounds();
+            assert_eq!(bar.origin, point(px(0.), px(0.)));
+            assert!((bar.size.width.as_f32() - viewport.width.as_f32()).abs() < 0.5);
+            if let Some(close) = window.try_find("close") {
+                let close = close.bounds();
+                assert!(
+                    (close.origin.y.as_f32()).abs() < 0.5,
+                    "close hover must reach the top window edge, got {close:?}"
+                );
+                assert!(
+                    (close.right().as_f32() - viewport.width.as_f32()).abs() < 0.5,
+                    "close hover must reach the right window edge, got {close:?} in {viewport:?}"
+                );
+            }
+        })
+        .unwrap();
     }
 
     #[gpui_kit::test]
