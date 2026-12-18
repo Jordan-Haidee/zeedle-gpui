@@ -2323,7 +2323,6 @@ impl AppView {
                             .size_5()
                             .rounded_full()
                             .bg(thumb_border)
-                            .relative()
                             .child(
                                 div()
                                     .absolute()
@@ -2588,6 +2587,8 @@ impl AppView {
                                     .when(self.volume_hovered || self.volume_dragging, |cluster| {
                                         cluster.child(
                                             div()
+                                                .id("volume-track")
+                                                .test_support()
                                                 .absolute()
                                                 .right(px(2.))
                                                 .top(px(14.))
@@ -2605,6 +2606,8 @@ impl AppView {
                                                 )
                                                 .child(
                                                     div()
+                                                        .id("volume-fill")
+                                                        .test_support()
                                                         .absolute()
                                                         .left(px(8.))
                                                         .bottom_0()
@@ -2615,6 +2618,8 @@ impl AppView {
                                                 )
                                                 .child(
                                                     div()
+                                                        .id("volume-thumb")
+                                                        .test_support()
                                                         .absolute()
                                                         .left(px(5.))
                                                         .bottom(relative(volume))
@@ -2622,7 +2627,6 @@ impl AppView {
                                                         .size_2p5()
                                                         .rounded_full()
                                                         .bg(page)
-                                                        .relative()
                                                         .child(
                                                             div()
                                                                 .absolute()
@@ -4236,6 +4240,72 @@ mod ui_tests {
                 "dragging the hover slider upward should raise the preview volume, got {volume}"
             );
         });
+    }
+
+    #[gpui_kit::test]
+    async fn volume_slider_stays_inside_the_player_controls(cx: &mut TestAppContext) {
+        cx.update(gpui_kit::init);
+        let (handle, _) = cx
+            .update(|cx| {
+                gpui_kit::open_window(
+                    WindowOptions {
+                        window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                            Default::default(),
+                            size(px(850.), px(500.)),
+                        ))),
+                        ..Default::default()
+                    },
+                    cx,
+                    |window, cx| {
+                        cx.new(|cx| {
+                            let mut view = tracked_view(window, cx);
+                            view.page = Page::Gallery;
+                            view.volume = 0.35;
+                            view
+                        })
+                    },
+                )
+            })
+            .await
+            .expect("open test window");
+        cx.update_window(handle, |_, window, cx| {
+            window.render_frame(cx);
+            window.hover("volume-control", cx);
+            window.render_frame(cx);
+            let control = window.find("volume-control").bounds();
+            let track = window.find("volume-track").bounds();
+            let fill = window.find("volume-fill").bounds();
+            let thumb = window.find("volume-thumb").bounds();
+            assert!(
+                (track.size.height.as_f32() - 40.0).abs() < 0.6,
+                "volume track should stay 40px tall, got {:?}",
+                track
+            );
+            assert!(
+                track.origin.y.as_f32() >= control.origin.y.as_f32() - 0.5
+                    && track.bottom().as_f32() <= control.bottom().as_f32() + 0.5,
+                "volume track must stay inside the player control, got {track:?} in {control:?}"
+            );
+            assert!(
+                thumb.origin.y.as_f32() >= control.origin.y.as_f32() - 0.5
+                    && thumb.bottom().as_f32() <= control.bottom().as_f32() + 0.5,
+                "volume thumb must stay inside the player control, got {thumb:?} in {control:?}"
+            );
+            assert!(
+                thumb.center().x >= track.origin.x && thumb.center().x <= track.right(),
+                "volume thumb must stay centered on its track, got {thumb:?} for {track:?}"
+            );
+            let expected_center_y = track.bottom().as_f32() - 0.35 * track.size.height.as_f32();
+            assert!(
+                (thumb.center().y.as_f32() - expected_center_y).abs() < 1.0,
+                "volume thumb should track the 0.35 value, got {thumb:?} for {track:?}"
+            );
+            assert!(
+                (fill.size.height.as_f32() - 0.35 * track.size.height.as_f32()).abs() < 0.6,
+                "volume fill should follow the 0.35 value, got {fill:?} for {track:?}"
+            );
+        })
+        .unwrap();
     }
 
     #[gpui_kit::test]
