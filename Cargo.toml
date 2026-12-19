@@ -21,7 +21,7 @@ authors = ["Jordan Haidee"]
 publisher = "Jordan Haidee"
 copyright = "Copyright © 2026 Jordan Haidee"
 category = "Music"
-icons = ["assets/icon.ico", "assets/cover.png"]
+icons = ["assets/icon.ico", "assets/cover.png", "assets/icon.icns"]
 formats = ["app", "dmg", "nsis", "wix", "deb", "appimage"]
 beforePackagingCommand = "cargo build --release --locked"
 
