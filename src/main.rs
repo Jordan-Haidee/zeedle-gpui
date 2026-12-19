@@ -1155,6 +1155,7 @@ impl AppView {
                     .id(SharedString::from(format!("nav-{id}-icon")))
                     .test_support()
                     .w_5()
+                    .flex_shrink_0()
                     .h(rems(18.0 / 16.0))
                     .flex()
                     .items_center()
@@ -2858,7 +2859,10 @@ impl Render for AppView {
                     }))
                     .child(
                         div()
+                            .id("sidebar-toggle-icon")
+                            .test_support()
                             .w_5()
+                            .flex_shrink_0()
                             .h(rems(18.0 / 16.0))
                             .flex()
                             .items_center()
@@ -3801,6 +3805,88 @@ mod ui_tests {
             }
         })
         .unwrap();
+    }
+
+    #[gpui_kit::test]
+    async fn sidebar_icons_stay_horizontally_centered_while_toggling(cx: &mut TestAppContext) {
+        cx.update(gpui_kit::init);
+        let (handle, _) = cx
+            .update(|cx| {
+                gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
+                    cx.new(|cx| {
+                        let mut view = AppView::new(window, cx);
+                        view.expanded = true;
+                        view
+                    })
+                })
+            })
+            .await
+            .expect("open test window");
+        let icon_ids = [
+            "sidebar-toggle-icon",
+            "nav-Gallery-icon",
+            "nav-Search-icon",
+            "nav-Lyrics-icon",
+            "nav-Settings-icon",
+            "nav-About-icon",
+        ];
+        let mut expanded_centers = Vec::new();
+        cx.update_window(handle, |_, window, cx| {
+            window.render_frame(cx);
+            for id in icon_ids {
+                let bounds = window.find(id).bounds();
+                assert!(
+                    (bounds.size.width.as_f32() - 20.0).abs() < 0.05,
+                    "{id} should keep its 20px icon lane"
+                );
+                expanded_centers.push(bounds.center().x.as_f32());
+            }
+            window.click("sidebar-toggle", cx);
+            window.render_frame(cx);
+        })
+        .unwrap();
+        for _ in 0..=12 {
+            cx.executor()
+                .advance_clock(std::time::Duration::from_millis(20));
+            cx.update_window(handle, |_, window, cx| {
+                window.render_frame(cx);
+                for (id, expected) in icon_ids.iter().zip(&expanded_centers) {
+                    let bounds = window.find(*id).bounds();
+                    assert!(
+                        (bounds.size.width.as_f32() - 20.0).abs() < 0.05,
+                        "{id} should not shrink while collapsing, got {}",
+                        bounds.size.width.as_f32()
+                    );
+                    let center = bounds.center().x.as_f32();
+                    assert!(
+                        (center - expected).abs() < 0.05,
+                        "{id} drifted from {expected} to {center} while collapsing"
+                    );
+                }
+            })
+            .unwrap();
+        }
+        cx.update_window(handle, |_, window, cx| {
+            window.click("sidebar-toggle", cx);
+            window.render_frame(cx);
+        })
+        .unwrap();
+        for _ in 0..=12 {
+            cx.executor()
+                .advance_clock(std::time::Duration::from_millis(20));
+            cx.update_window(handle, |_, window, cx| {
+                window.render_frame(cx);
+                for (id, expected) in icon_ids.iter().zip(&expanded_centers) {
+                    let bounds = window.find(*id).bounds();
+                    let center = bounds.center().x.as_f32();
+                    assert!(
+                        (center - expected).abs() < 0.05,
+                        "{id} drifted from {expected} to {center} while expanding"
+                    );
+                }
+            })
+            .unwrap();
+        }
     }
 
     #[gpui_kit::test]

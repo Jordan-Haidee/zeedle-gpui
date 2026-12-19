@@ -116,6 +116,8 @@ GPUI 版本的五个页面、播放器、歌词、设置、元数据编辑和本
 
 - 应用侧资源占用优化（2026-12-18）：音频设备与 FFT/输出线程改为首次真正播放时才初始化（`audio::set_volume` / `set_spectrum_enabled` 仅记录原子期望值），播放线程只在 playing 时按 80ms 采样、暂停/空闲阻塞在命令通道；播放 UI 轮询仅在播放时启动、暂停自动退出；托盘命令由 `async-channel` 事件监听替代 100ms 轮询；Gallery/Search 列表改用 `uniform_list` 虚拟化，仅构建可见行（回归断言离屏行不实现）；新增 `ZEEDLE_HIDDEN=1` 供后台性能/渲染验证，不抢占前台。离屏可见播放 15s CPU 140.6ms（约 0.94% 单核），私有工作集 27.6MB，`PrintWindow` 复核界面与播放进度正常更新；相比优化前 release 约 1.25–2.5% 单核、私有工作集 39.3MB 明显下降。`cargo test --features offscreen` 64 项通过，`cargo clippy --all-targets --features offscreen -- -D warnings` 与 `cargo fmt --check` 通过。
 
+- 侧边栏展开/收起图标横向抖动修复（2026-12-19）：收起宽度为 54px，减去侧栏左右 `px_1p5`（各 6px）后内容区仅 42px；而每个导航行/切换按钮的 `pl_3p5`（14px）+ 图标槽 `w_5`（20px）+ `pr_2p5`（10px）共 44px，溢出 2px。GPUI 的 `flex_shrink` 默认为 1（参考项目 Yoga 默认为 0），因此宽度过渡到收起末端时 20px 图标槽被压缩为 18px，图标中心从 30px 跳到 29px，展开时反向再跳一次，造成几个图标同步骤移。现在为侧栏切换按钮与所有导航项的图标槽添加 `flex_shrink_0()`，固定与参考一致的 20px 图标槽/30px 中心线，不改变 54px 侧栏宽度。新增 `sidebar_icons_stay_horizontally_centered_while_toggling` 回归测试：在收起/展开全过程每 20ms 采样，断言所有图标槽宽度保持 20px、中心 x 不漂移。离屏截图 `target/sidebar-{expanded,collapsed}-{light,dark}.png` 复核浅/深主题下图标位置一致；`cargo test --features offscreen` 65 项通过，`cargo clippy --all-targets --features offscreen -- -D warnings` 与 `cargo fmt --check` 通过。
+
 ## 环境限制（无代码待办）
 
 - **多显示器/DPI**：当前环境只有单显示器 1920×1080、系统 DPI 115（125% 缩放）；最小化/最大化/恢复/关闭与托盘行为已通过真实窗口验证，但多显示器、跨屏窗口恢复无法在当前环境复核。参考项目本身也不持久化窗口位置。
