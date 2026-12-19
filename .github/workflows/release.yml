@@ -83,6 +83,7 @@ jobs:
             libasound2-dev \
             libfontconfig-dev \
             libfreetype-dev \
+            libfuse2t64 \
             libwayland-dev \
             libx11-xcb-dev \
             libxcb1-dev \
