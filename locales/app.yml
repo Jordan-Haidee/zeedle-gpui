@@ -279,13 +279,13 @@ _version: 2
   fr: "Supprimer le titre"
   de: "Titel löschen"
   ru: "Удалить песню"
-"Built by Rodio and NSH":
-  en: "Built by Rodio and NSH"
-  zh-CN: "Rodio 和 NSH 构建"
-  es: "Creado con Rodio y NSH"
-  fr: "Créé avec Rodio et NSH"
-  de: "Erstellt mit Rodio und NSH"
-  ru: "Создано с Rodio и NSH"
+"Built by Rodio and GPUI Kit":
+  en: "Built by Rodio and GPUI Kit"
+  zh-CN: "Rodio 和 GPUI Kit 构建"
+  es: "Creado con Rodio y GPUI Kit"
+  fr: "Créé avec Rodio et GPUI Kit"
+  de: "Erstellt mit Rodio und GPUI Kit"
+  ru: "Создано с Rodio и GPUI Kit"
 "Built by":
   en: "Built by"
   zh-CN: "构建者"

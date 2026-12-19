@@ -2046,6 +2046,8 @@ impl AppView {
         let author = self.t("Author:");
         let version = self.t("Version:");
         let github = self.t("Github");
+        let project_author = env!("CARGO_PKG_AUTHORS");
+        let project_repository = env!("CARGO_PKG_REPOSITORY");
         div()
             .flex()
             .flex_col()
@@ -2058,7 +2060,7 @@ impl AppView {
                 div()
                     .text_size(rems(14.0 / 16.0))
                     .text_center()
-                    .child(format!("Zeedle\n{tagline}")),
+                    .child(format!("Zeedle GPUI\n{tagline}")),
             )
             .child(
                 div()
@@ -2074,11 +2076,11 @@ impl AppView {
                         "Rodio".into(),
                     ))
                     .child(div().text_size(rems(14.0 / 16.0)).child(and))
-                    .child(div().id("about-nsh-link").test_support().child(link(
-                        "about-nsh",
-                        "NSH",
-                        "https://nsh.dev",
-                        "NSH".into(),
+                    .child(div().id("about-gpui-kit-link").test_support().child(link(
+                        "about-gpui-kit",
+                        "GPUI Kit",
+                        "https://gpui-kit.com",
+                        "GPUI Kit".into(),
                     ))),
             )
             .child(
@@ -2086,14 +2088,14 @@ impl AppView {
                     .text_size(rems(14.0 / 16.0))
                     .text_center()
                     .child(format!(
-                        "{author} Jordan Haidee\n{version} {}",
+                        "{author} {project_author}\n{version} {}",
                         env!("CARGO_PKG_VERSION")
                     )),
             )
             .child(div().id("about-project").test_support().child(link(
                 "about-project-link",
                 "Github",
-                "https://github.com/Jordan-Haidee/Zeedle",
+                project_repository,
                 github,
             )))
     }
@@ -4990,7 +4992,7 @@ mod ui_tests {
     }
 
     #[gpui_kit::test]
-    async fn about_project_link_opens_original_repository(cx: &mut TestAppContext) {
+    async fn about_page_links_to_this_project_and_gpui_kit(cx: &mut TestAppContext) {
         cx.update(gpui_kit::init);
         let (handle, _) = cx
             .update(|cx| {
@@ -5003,12 +5005,18 @@ mod ui_tests {
         cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
             window.click("About", cx);
+            assert!(window.try_find("about-nsh-link").is_none());
+            window.click("about-gpui-kit-link", cx);
+        })
+        .unwrap();
+        assert_eq!(cx.opened_url().as_deref(), Some("https://gpui-kit.com"));
+        cx.update_window(handle, |_, window, cx| {
             window.click("about-project", cx);
         })
         .unwrap();
         assert_eq!(
             cx.opened_url().as_deref(),
-            Some("https://github.com/Jordan-Haidee/Zeedle")
+            Some("https://github.com/Jordan-Haidee/zeedle-gpui")
         );
     }
 
