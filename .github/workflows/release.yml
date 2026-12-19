@@ -52,13 +52,12 @@ jobs:
             artifacts: |
               dist/*.exe
               dist/*.msi
-          - name: Windows arm64 (NSIS + WiX)
+          - name: Windows arm64 (NSIS)
             os: windows-11-arm
             arch: aarch64
-            formats: nsis,wix
+            formats: nsis
             artifacts: |
               dist/*.exe
-              dist/*.msi
           - name: Linux x64 (Debian + AppImage)
             os: ubuntu-24.04
             arch: x86_64
@@ -195,14 +194,21 @@ jobs:
         run: |
           case "${{ runner.os }}" in
             Windows)
-              for pattern in '*.exe' '*.msi'; do
-                count="$(find dist -maxdepth 1 -type f -name "$pattern" | wc -l)"
+              count="$(find dist -maxdepth 1 -type f -name '*.exe' | wc -l)"
+              if [[ "$count" -ne 1 ]]; then
+                echo "::error::Expected one *.exe, found $count"
+                find dist -maxdepth 2 -type f -print
+                exit 1
+              fi
+              # WiX 3.11 in cargo-packager 0.11.8 cannot target arm64.
+              if [[ "${{ matrix.formats }}" == *wix* ]]; then
+                count="$(find dist -maxdepth 1 -type f -name '*.msi' | wc -l)"
                 if [[ "$count" -ne 1 ]]; then
-                  echo "::error::Expected one $pattern, found $count"
+                  echo "::error::Expected one *.msi, found $count"
                   find dist -maxdepth 2 -type f -print
                   exit 1
                 fi
-              done
+              fi
               ;;
             Linux)
               for pattern in '*.deb' '*.AppImage'; do
@@ -259,16 +265,20 @@ jobs:
             -name '*.exe' -o -name '*.msi' -o -name '*.deb' -o \
             -name '*.AppImage' -o -name '*.dmg' -o -name '*.app.zip' \
             \) | sort)
-          if [[ "${#files[@]}" -ne 12 ]]; then
-            echo "::error::Expected 12 release assets, found ${#files[@]}"
+          if [[ "${#files[@]}" -ne 11 ]]; then
+            echo "::error::Expected 11 release assets, found ${#files[@]}"
             printf '%s\n' "${files[@]}"
             find dist -type f -print
             exit 1
           fi
           for pattern in '*.exe' '*.msi' '*.deb' '*.AppImage' '*.dmg' '*.app.zip'; do
+            expected=2
+            if [[ "$pattern" == '*.msi' ]]; then
+              expected=1
+            fi
             count="$(find dist -type f -name "$pattern" | wc -l)"
-            if [[ "$count" -ne 2 ]]; then
-              echo "::error::Expected two $pattern assets (x64 and arm64), found $count"
+            if [[ "$count" -ne "$expected" ]]; then
+              echo "::error::Expected $expected $pattern assets, found $count"
               find dist -type f -print
               exit 1
             fi

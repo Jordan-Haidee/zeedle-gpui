@@ -161,8 +161,9 @@ empty or temporary file.
   `v0.1.0` or `0.1.0`). It validates the tag against `Cargo.toml`, produces the
   six cargo-packager formats on their native runners — macOS `.app` and `.dmg`,
   Windows NSIS `.exe` and WiX `.msi`, Linux `.deb` and `.AppImage` — for both
-  x64 and arm64, archives each `.app` bundle as `.app.zip`, and publishes all
-  twelve assets to the GitHub Release. The artifacts are currently unsigned.
+  x64 and arm64 (WiX `.msi` is x64 only because WiX 3.11 cannot target arm64),
+  archives each `.app` bundle as `.app.zip`, and publishes all eleven assets to
+  the GitHub Release. The artifacts are currently unsigned.
 
 ## Project structure
 
