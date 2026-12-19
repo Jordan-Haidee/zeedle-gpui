@@ -1,0 +1,224 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  validate:
+    name: Validate release tag
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check tag matches Cargo.toml version
+        shell: bash
+        run: |
+          tag_version="${GITHUB_REF_NAME#v}"
+          crate_version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)"
+          if [[ -z "$crate_version" || "$tag_version" != "$crate_version" ]]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match Cargo.toml version ${crate_version:-<missing>}"
+            exit 1
+          fi
+          echo "Releasing Zeedle ${crate_version} from tag ${GITHUB_REF_NAME}"
+
+  package:
+    name: Package (${{ matrix.name }})
+    needs: validate
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x64 (NSIS + WiX)
+            os: windows-latest
+            formats: nsis,wix
+            artifacts: |
+              dist/*.exe
+              dist/*.msi
+          - name: Linux x64 (Debian + AppImage)
+            os: ubuntu-24.04
+            formats: deb,appimage
+            artifacts: |
+              dist/*.deb
+              dist/*.AppImage
+          - name: macOS arm64 (App Bundle + DMG)
+            os: macos-15
+            formats: app,dmg
+            artifacts: |
+              dist/Zeedle.app
+              dist/*.dmg
+              dist/*.app.zip
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: nightly-2026-12-08
+          components: rustfmt, clippy, rustc-codegen-cranelift-preview
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            build-essential \
+            file \
+            pkg-config \
+            libasound2-dev \
+            libfontconfig-dev \
+            libfreetype-dev \
+            libwayland-dev \
+            libx11-xcb-dev \
+            libxcb1-dev \
+            libxcb-render0-dev \
+            libxcb-shape0-dev \
+            libxcb-xfixes0-dev \
+            libxkbcommon-dev \
+            libxkbcommon-x11-dev \
+            libvulkan1
+
+      - name: Install cargo-packager
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-packager@0.11.8
+
+      - name: Package application
+        shell: bash
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: |
+          cargo packager --release --formats "${{ matrix.formats }}" --out-dir dist
+          ls -la dist
+
+      - name: Archive macOS app bundle
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          app="dist/Zeedle.app"
+          if [[ ! -d "$app" ]]; then
+            echo "::error::cargo-packager did not produce $app"
+            find dist -maxdepth 2 -print
+            exit 1
+          fi
+          ditto -c -k --sequesterRsrc --keepParent "$app" \
+            "dist/Zeedle-${GITHUB_REF_NAME}-macos-aarch64.app.zip"
+
+      - name: Verify packaged formats
+        shell: bash
+        run: |
+          case "${{ runner.os }}" in
+            Windows)
+              for pattern in '*.exe' '*.msi'; do
+                count="$(find dist -maxdepth 1 -type f -name "$pattern" | wc -l)"
+                if [[ "$count" -ne 1 ]]; then
+                  echo "::error::Expected one $pattern, found $count"
+                  find dist -maxdepth 2 -type f -print
+                  exit 1
+                fi
+              done
+              ;;
+            Linux)
+              for pattern in '*.deb' '*.AppImage'; do
+                count="$(find dist -maxdepth 1 -type f -name "$pattern" | wc -l)"
+                if [[ "$count" -ne 1 ]]; then
+                  echo "::error::Expected one $pattern, found $count"
+                  find dist -maxdepth 2 -type f -print
+                  exit 1
+                fi
+              done
+              ;;
+            macOS)
+              for pattern in '*.dmg' '*.app.zip'; do
+                count="$(find dist -maxdepth 1 -type f -name "$pattern" | wc -l)"
+                if [[ "$count" -ne 1 ]]; then
+                  echo "::error::Expected one $pattern, found $count"
+                  find dist -maxdepth 2 -type f -print
+                  exit 1
+                fi
+              done
+              if [[ ! -d "dist/Zeedle.app" ]]; then
+                echo "::error::Missing dist/Zeedle.app"
+                exit 1
+              fi
+              ;;
+          esac
+
+      - name: Upload package artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Zeedle-${{ github.ref_name }}-${{ runner.os }}-${{ runner.arch }}
+          path: ${{ matrix.artifacts }}
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub Release
+    needs: package
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          pattern: Zeedle-${{ github.ref_name }}-*
+          merge-multiple: false
+
+      - name: Verify six release assets
+        shell: bash
+        run: |
+          mapfile -t files < <(find dist -type f \( \
+            -name '*.exe' -o -name '*.msi' -o -name '*.deb' -o \
+            -name '*.AppImage' -o -name '*.dmg' -o -name '*.app.zip' \
+            \) | sort)
+          if [[ "${#files[@]}" -ne 6 ]]; then
+            echo "::error::Expected 6 release assets, found ${#files[@]}"
+            printf '%s\n' "${files[@]}"
+            find dist -type f -print
+            exit 1
+          fi
+          for pattern in '*.exe' '*.msi' '*.deb' '*.AppImage' '*.dmg' '*.app.zip'; do
+            count="$(find dist -type f -name "$pattern" | wc -l)"
+            if [[ "$count" -ne 1 ]]; then
+              echo "::error::Expected one $pattern asset, found $count"
+              find dist -type f -print
+              exit 1
+            fi
+          done
+          printf '%s\n' "${files[@]}"
+          printf '%s\0' "${files[@]}" > release-assets.list
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          mapfile -d '' -t assets < release-assets.list
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "${assets[@]}" \
+              --repo "$GITHUB_REPOSITORY" \
+              --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "${assets[@]}" \
+              --repo "$GITHUB_REPOSITORY" \
+              --verify-tag \
+              --title "$GITHUB_REF_NAME" \
+              --generate-notes
+          fi

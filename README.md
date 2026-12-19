@@ -152,6 +152,18 @@ capture switches include `ZEEDLE_FIXTURE=1` for synthetic fixture data,
 existing user configuration during captures, set `ZEEDLE_CONFIG_PATH` to an
 empty or temporary file.
 
+## CI and release
+
+- `.github/workflows/ci.yml` runs formatting, Clippy and
+  `cargo test --locked --features offscreen` on Windows, Linux and macOS for
+  every push.
+- `.github/workflows/release.yml` runs for a pushed version tag (for example
+  `v0.1.0` or `0.1.0`). It validates the tag against `Cargo.toml`, produces the
+  six cargo-packager formats on their native runners — macOS `.app` and `.dmg`,
+  Windows NSIS `.exe` and WiX `.msi`, Linux `.deb` and `.AppImage` — archives
+  the `.app` bundle as `.app.zip`, and publishes all six assets to the GitHub
+  Release. The artifacts are currently unsigned.
+
 ## Project structure
 
 - `src/main.rs` — application shell, theme, navigation, pages, player and UI
