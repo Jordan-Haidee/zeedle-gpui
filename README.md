@@ -54,7 +54,9 @@ Playback shortcuts are suppressed while a text field is being edited.
 ## Screenshots
 
 The captures below show the Windows application in English with the dark theme,
-collapsed sidebar and fixture data rendered offscreen.
+collapsed sidebar, spectrum enabled and the same track as the reference
+project's screenshots: "Love Story" by Taylor Swift playing at 01:09 / 03:56.
+They are rendered offscreen from the local music library.
 
 ### Music library
 
@@ -123,21 +125,25 @@ cargo fmt --check
 
 The `offscreen` feature runs the UI against GPUI Kit's test support so pages and
 interactions can be verified without touching the desktop. It also provides the
-fixture capture used for the screenshots above:
+capture used for the screenshots above:
 
 ```powershell
-$env:ZEEDLE_FIXTURE = "1"
+$env:ZEEDLE_LIBRARY = "1"   # render the real configured song library
 $env:ZEEDLE_THEME = "dark"
-$env:ZEEDLE_PAGE = "1"   # 1 Gallery, 2 Search, 3 Lyrics, 4 Settings, 5 About
+$env:ZEEDLE_PAGE = "1"      # 1 Gallery, 2 Search, 3 Lyrics, 4 Settings, 5 About
 $env:ZEEDLE_CAPTURE = "target/gallery.png"
 cargo run --features offscreen
 ```
 
-Additional capture switches include `ZEEDLE_ROWS=<n>`, `ZEEDLE_QUERY=<text>`,
-`ZEEDLE_EXPANDED=1`, `ZEEDLE_EDITOR=1`, `ZEEDLE_LANG=de|ru|fr|es|zh`,
+Use `ZEEDLE_QUERY=<text>` to search, `ZEEDLE_POSITION=<seconds>` to override the
+restored playback position, and `ZEEDLE_EDITOR=1` to open the metadata editor.
+The README screenshots were captured with `ZEEDLE_LIBRARY=1` and a temporary
+config pointing at "Love Story" by Taylor Swift at 69 seconds. Additional
+capture switches include `ZEEDLE_FIXTURE=1` for synthetic fixture data,
+`ZEEDLE_ROWS=<n>`, `ZEEDLE_EXPANDED=1`, `ZEEDLE_LANG=de|ru|fr|es|zh`,
 `ZEEDLE_HIDDEN=1` and `ZEEDLE_SIZE=minimum|fullscreen`. To avoid loading an
-existing user configuration during fixture captures, set `ZEEDLE_CONFIG_PATH`
-to an empty or temporary file.
+existing user configuration during captures, set `ZEEDLE_CONFIG_PATH` to an
+empty or temporary file.
 
 ## Project structure
 

@@ -313,16 +313,16 @@ impl AppView {
             }
             audio::set_volume(view.volume);
             audio::set_spectrum_enabled(view.show_spectrum);
-            if let Some(songs) = preloaded_songs {
-                view.songs = songs;
-                view.loading = false;
-                let restore_path = view.config.current_song_path.clone();
-                let restore_progress = view.config.progress;
-                view.restore_selection(restore_path, restore_progress, window, cx);
-            } else {
-                view.start_library(window, cx);
-            }
             view.start_tray_command_listener(window, cx);
+        }
+        if let Some(songs) = preloaded_songs {
+            view.songs = songs;
+            view.loading = false;
+            let restore_path = view.config.current_song_path.clone();
+            let restore_progress = view.config.progress;
+            view.restore_selection(restore_path, restore_progress, window, cx);
+        } else if view.persist_config {
+            view.start_library(window, cx);
         }
         view
     }
@@ -3324,6 +3324,10 @@ fn main() {
         #[cfg(feature = "offscreen")]
         let capture_fixture = std::env::var("ZEEDLE_FIXTURE").as_deref() == Ok("1");
         #[cfg(feature = "offscreen")]
+        let capture_library = std::env::var("ZEEDLE_LIBRARY").as_deref() == Ok("1");
+        #[cfg(not(feature = "offscreen"))]
+        let capture_library = false;
+        #[cfg(feature = "offscreen")]
         let capture_size = match std::env::var("ZEEDLE_SIZE").as_deref() {
             Ok("minimum") => size(px(850.), px(500.)),
             Ok("fullscreen") => size(px(1920.), px(1080.)),
@@ -3332,7 +3336,7 @@ fn main() {
         #[cfg(not(feature = "offscreen"))]
         let capture_size = size(px(900.), px(510.));
         let hidden = std::env::var("ZEEDLE_HIDDEN").as_deref() == Ok("1");
-        let preloaded_songs = if capture.is_none() {
+        let preloaded_songs = if capture.is_none() || capture_library {
             let started_at = Instant::now();
             let directory = startup_config.song_dir.clone();
             log::info!(
@@ -3376,16 +3380,17 @@ fn main() {
                     #[cfg(feature = "offscreen")]
                     let capture_long = std::env::var("ZEEDLE_LONG").as_deref() == Ok("1");
                     #[cfg(feature = "offscreen")]
-                    let mut view = AppView {
-                        page: capture_page,
-                        expanded: std::env::var("ZEEDLE_EXPANDED").as_deref() == Ok("1"),
-                        follow_system: false,
-                        play_mode: config::PlayMode::InOrder,
-                        volume: 1.0,
-                        show_spectrum: true,
-                        sort: Sort::default(),
-                        songs: if capture_fixture {
-                            vec![
+                    let mut view = {
+                        let mut view = view;
+                        view.page = capture_page;
+                        view.expanded = std::env::var("ZEEDLE_EXPANDED").as_deref() == Ok("1");
+                        view.follow_system = false;
+                        view.play_mode = config::PlayMode::InOrder;
+                        view.volume = 1.0;
+                        view.show_spectrum = true;
+                        view.sort = Sort::default();
+                        if capture_fixture {
+                            view.songs = vec![
                                 Song {
                                     id: "preview-1".into(),
                                     title: "[Preview] Moonlight".into(),
@@ -3410,11 +3415,7 @@ fn main() {
                                     duration_secs: 240.0,
                                     path: PathBuf::from("preview-3"),
                                 },
-                            ]
-                        } else {
-                            Vec::new()
-                        },
-                        lyrics: if capture_fixture {
+                            ];
                             let lines = [
                                 (0.0, "When the night is falling"),
                                 (2.0, "And the city lights are calling"),
@@ -3427,27 +3428,19 @@ fn main() {
                                 (22.0, "Nothing here will be the same"),
                                 (25.0, "When the night is falling"),
                             ];
-                            (0..36)
+                            view.lyrics = (0..36)
                                 .map(|index| LyricLine {
                                     id: format!("preview-{}", index + 1),
                                     time: index as f32 * 2.0,
                                     text: lines[index % lines.len()].1.into(),
                                 })
-                                .collect()
-                        } else {
-                            Vec::new()
-                        },
-                        current_path: capture_fixture.then(|| PathBuf::from("preview-1")),
-                        duration_seconds: if capture_fixture { 205.0 } else { 0.0 },
-                        position_seconds: if capture_fixture {
-                            if capture_seek { 76.0 } else { 16.0 }
-                        } else {
-                            0.0
-                        },
-                        paused: !capture_fixture,
-                        seeking: capture_fixture && capture_seek,
-                        spectrum: if capture_fixture {
-                            (0..48)
+                                .collect();
+                            view.current_path = Some(PathBuf::from("preview-1"));
+                            view.duration_seconds = 205.0;
+                            view.position_seconds = if capture_seek { 76.0 } else { 16.0 };
+                            view.paused = false;
+                            view.seeking = capture_seek;
+                            view.spectrum = (0..48)
                                 .map(|index| {
                                     let phase = index as f32 * 0.47;
                                     (0.16
@@ -3455,11 +3448,36 @@ fn main() {
                                         + (phase * 2.7).cos().abs() * 0.16)
                                         .clamp(0.05, 1.0)
                                 })
-                                .collect()
+                                .collect();
+                        } else if capture_library {
+                            if let Ok(position) = std::env::var("ZEEDLE_POSITION")
+                                && let Ok(position) = position.parse::<f32>()
+                            {
+                                view.position_seconds =
+                                    position.clamp(0.0, view.duration_seconds);
+                            }
+                            view.paused = false;
+                            view.seeking = false;
+                            view.spectrum = (0..48)
+                                .map(|index| {
+                                    let phase = index as f32 * 0.47;
+                                    (0.16
+                                        + phase.sin().abs() * 0.44
+                                        + (phase * 2.7).cos().abs() * 0.16)
+                                        .clamp(0.05, 1.0)
+                                })
+                                .collect();
+                            view.sync_progress_slider(window, cx);
                         } else {
-                            view.spectrum
-                        },
-                        ..view
+                            view.songs.clear();
+                            view.lyrics.clear();
+                            view.current_path = None;
+                            view.duration_seconds = 0.0;
+                            view.position_seconds = 0.0;
+                            view.paused = true;
+                            view.seeking = false;
+                        }
+                        view
                     };
                     #[cfg(feature = "offscreen")]
                     if capture_fixture
@@ -3493,21 +3511,29 @@ fn main() {
                         line.text = "This is an exceptionally long lyric line that must remain on one 40px row and truncate instead of wrapping".into();
                     }
                     #[cfg(feature = "offscreen")]
-                    if capture_fixture
+                    if (capture_fixture || capture_library)
                         && let Ok(language) = std::env::var("ZEEDLE_LANG")
                     {
                         view.set_language(i18n::Language::from_config(&language), window, cx);
                     }
                     #[cfg(feature = "offscreen")]
-                    if capture_fixture
+                    if (capture_fixture || capture_library)
                         && std::env::var("ZEEDLE_EDITOR").as_deref() == Ok("1")
-                        && let Some(song) = view.songs.first().cloned()
+                        && let Some(song) = view
+                            .current_song()
+                            .cloned()
+                            .or_else(|| view.songs.first().cloned())
                     {
                         view.begin_edit(song, window, cx);
                     }
                     #[cfg(feature = "offscreen")]
-                    if capture_fixture && std::env::var("ZEEDLE_DELETE").as_deref() == Ok("1") {
-                        view.delete_target = view.songs.first().cloned();
+                    if (capture_fixture || capture_library)
+                        && std::env::var("ZEEDLE_DELETE").as_deref() == Ok("1")
+                    {
+                        view.delete_target = view
+                            .current_song()
+                            .cloned()
+                            .or_else(|| view.songs.first().cloned());
                     }
                     view
                 })
@@ -3616,6 +3642,13 @@ fn main() {
                                         None,
                                         cx,
                                     );
+                                }
+                                #[cfg(feature = "offscreen")]
+                                if ["ZEEDLE_HOVER", "ZEEDLE_PRESS", "ZEEDLE_DRAG", "ZEEDLE_HOVER_EDGE"]
+                                    .iter()
+                                    .all(|name| std::env::var_os(name).is_none())
+                                {
+                                    window.pointer_move(point(px(-100.), px(-100.)), None, cx);
                                 }
                                 window.refresh();
                                 window.draw(cx).clear(cx);
@@ -5018,6 +5051,50 @@ mod ui_tests {
             cx.opened_url().as_deref(),
             Some("https://github.com/Jordan-Haidee/zeedle-gpui")
         );
+    }
+
+    #[gpui_kit::test]
+    async fn preloaded_library_restores_current_song_in_offscreen_capture(cx: &mut TestAppContext) {
+        cx.update(gpui_kit::init);
+        let (handle, view) = cx
+            .update(|cx| {
+                gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
+                    cx.new(|cx| {
+                        let config = super::config::Config {
+                            current_song_path: Some(std::path::PathBuf::from("moon")),
+                            progress: 30.0,
+                            ..Default::default()
+                        };
+                        AppView::from_config(
+                            window,
+                            cx,
+                            config,
+                            Some(vec![super::Song {
+                                id: "moon".into(),
+                                title: "Moon".into(),
+                                artist: "Artist".into(),
+                                seconds: 90,
+                                duration_secs: 90.0,
+                                path: std::path::PathBuf::from("moon"),
+                            }]),
+                        )
+                    })
+                })
+            })
+            .await
+            .expect("open test window");
+        cx.update_window(handle, |_, window, cx| {
+            window.render_frame(cx);
+            let view = view.read(cx);
+            assert_eq!(view.songs.len(), 1);
+            assert_eq!(
+                view.current_path.as_deref(),
+                Some(std::path::Path::new("moon"))
+            );
+            assert_eq!(view.duration_seconds, 90.0);
+            assert_eq!(view.position_seconds, 30.0);
+        })
+        .unwrap();
     }
 
     #[gpui_kit::test]

@@ -120,7 +120,7 @@ GPUI 版本的五个页面、播放器、歌词、设置、元数据编辑和本
 
 - About 页更新为本项目信息（2026-12-19）：项目名改为 `Zeedle GPUI`，构建信息由 `Rodio 和 NSH` 改为 `Rodio 和 GPUI Kit`（链接 `https://gpui-kit.com`），GitHub 链接改为本项目仓库 `https://github.com/Jordan-Haidee/zeedle-gpui`；作者、版本与仓库地址改由 `Cargo.toml` 的 package metadata（`authors`、`version`、`repository`）提供，新增项目描述 `A GPUI Kit port of the Zeedle music player`。新增/更新回归测试 `about_page_links_to_this_project_and_gpui_kit`，断言旧 NSH 链接消失、GPUI Kit 与本项目仓库链接正确；离屏截图 `docs/screenshots/about.png` 及浅色/最小尺寸临时截图已复核 About 页面内容与链接文案。
 
-- README 与项目截图（2026-12-19）：新增英文 `README.md`，说明本项目定位、功能、快捷键、构建/测试、离屏截图入口与项目结构；新增 `docs/screenshots/{gallery,search,lyrics,settings,about,metadata-editor}.png` 六张深色主题离屏页面截图（fixture 数据、折叠侧栏），并将 `assets/logo.svg` 纳入资源。README 明确这是 GPUI Kit 移植版而非 NSH 项目；`cargo test --features offscreen` 65 项通过。
+- README 与项目截图（2026-12-19）：新增英文 `README.md`，说明本项目定位、功能、快捷键、构建/测试、离屏截图入口与项目结构；新增 `docs/screenshots/{gallery,search,lyrics,settings,about,metadata-editor}.png` 六张深色主题离屏页面截图，使用真实曲库中的 `Love Story - Taylor Swift`（与原 nsh 项目截图同一首歌，封面、歌词、1:09 / 03:56 播放状态与折叠侧栏一致），并将 `assets/logo.svg` 纳入资源。离屏截图新增 `ZEEDLE_LIBRARY=1` 真实曲库入口与 `ZEEDLE_POSITION=<seconds>` 位置覆盖；修复离屏 `from_config` 将预加载曲库赋值放在 `persist_config` 分支内导致真实曲库截图空白的问题，新增 `preloaded_library_restores_current_song_in_offscreen_capture` 回归测试；无交互截图时将指针移出窗口避免残留 hover。README 明确这是 GPUI Kit 移植版而非 NSH 项目；`cargo test --features offscreen` 66 项通过。
 
 ## 环境限制（无代码待办）
 
