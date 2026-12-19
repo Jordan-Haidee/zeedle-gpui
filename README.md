@@ -1,0 +1,170 @@
+<p align="center">
+  <img src="assets/cover.png" alt="Zeedle GPUI logo" width="96">
+</p>
+
+<h1 align="center">Zeedle GPUI</h1>
+
+<p align="center">
+  <strong>A <a href="https://gpui-kit.com">GPUI Kit</a> port of the Zeedle local music player.</strong><br>
+  Music at the speed of a blink, designed for pure simplicity.
+</p>
+
+<p align="center">
+  Built with <a href="https://gpui-kit.com">GPUI Kit</a>, Rust and <a href="https://github.com/RustAudio/rodio">Rodio</a>
+</p>
+
+---
+
+Zeedle GPUI is a compact desktop music player focused on your local library. It
+recreates the Zeedle desktop experience with a Rust interface built on GPUI Kit
+and a native audio, metadata and spectrum backend powered by Rodio and Rust.
+
+## Features
+
+- Browse, sort and search local MP3, FLAC, WAV and OGG files.
+- Play, pause, seek and adjust volume with immediate UI feedback and a
+  playback-reactive 48-bar spectrum visualization.
+- Follow embedded lyrics or adjacent LRC files, highlight the active line and
+  click any lyric to seek.
+- Choose order, repeat or shuffle playback modes, with shared navigation history
+  for previous and next track.
+- Edit song metadata, album art and lyrics from the library.
+- Optionally keep Zeedle running in the system tray when closing the window, and
+  show, rescan or exit from the tray menu.
+- Switch between English, Chinese, Spanish, French, German and Russian, and
+  follow the system appearance or choose light or dark manually.
+- Persist library, playback, language, appearance, sidebar and tray settings in
+  `~/.config/zeedle/config.toml`.
+
+## Controls
+
+| Input | Action |
+| --- | --- |
+| `F1`–`F5` | Gallery, Search, Lyrics, Settings, About |
+| `Space` | Play or pause |
+| `Left` / `Right` | Seek 15 seconds; on Lyrics, move to the adjacent line |
+| `Up` / `Down` | Previous / next song |
+| Double-click song row | Play the song |
+| Right-click / long press song row | Edit metadata or delete the song |
+| Double-click player info or time | Open Lyrics |
+| Double-click Lyrics | Return to Gallery |
+
+Playback shortcuts are suppressed while a text field is being edited.
+
+## Screenshots
+
+The captures below show the Windows application in English with the dark theme,
+collapsed sidebar and fixture data rendered offscreen.
+
+### Music library
+
+![Zeedle GPUI music library](docs/screenshots/gallery.png)
+
+### Search
+
+![Search results in Zeedle GPUI](docs/screenshots/search.png)
+
+### Synchronized lyrics
+
+![Zeedle GPUI lyrics view](docs/screenshots/lyrics.png)
+
+### Settings
+
+![Zeedle GPUI settings](docs/screenshots/settings.png)
+
+### About
+
+![About Zeedle GPUI](docs/screenshots/about.png)
+
+### Edit song metadata
+
+![Edit song metadata dialog](docs/screenshots/metadata-editor.png)
+
+## Requirements
+
+- Rust nightly, selected automatically by `rust-toolchain.toml`. The repository
+  pins the toolchain and uses Cranelift for development builds as configured in
+  `.cargo/config.toml`.
+- Windows with the MSVC build tools and Windows SDK when building on Windows.
+- The pinned toolchain can be installed with:
+
+  ```powershell
+  rustup toolchain install nightly-2026-12-08
+  ```
+
+## Build and run
+
+Run the application in its native desktop window:
+
+```powershell
+cargo run
+```
+
+Build the optimized release executable:
+
+```powershell
+cargo build --release
+```
+
+The release binary is written to `target\release\zeedle-gpui.exe`. Windows
+resource embedding uses `assets/icon.ico` and `assets/windows.manifest.xml`
+through `build.rs`.
+
+## Development and validation
+
+Useful commands from the repository root:
+
+```powershell
+cargo check
+cargo test --features offscreen
+cargo clippy --all-targets --features offscreen -- -D warnings
+cargo fmt --check
+```
+
+The `offscreen` feature runs the UI against GPUI Kit's test support so pages and
+interactions can be verified without touching the desktop. It also provides the
+fixture capture used for the screenshots above:
+
+```powershell
+$env:ZEEDLE_FIXTURE = "1"
+$env:ZEEDLE_THEME = "dark"
+$env:ZEEDLE_PAGE = "1"   # 1 Gallery, 2 Search, 3 Lyrics, 4 Settings, 5 About
+$env:ZEEDLE_CAPTURE = "target/gallery.png"
+cargo run --features offscreen
+```
+
+Additional capture switches include `ZEEDLE_ROWS=<n>`, `ZEEDLE_QUERY=<text>`,
+`ZEEDLE_EXPANDED=1`, `ZEEDLE_EDITOR=1`, `ZEEDLE_LANG=de|ru|fr|es|zh`,
+`ZEEDLE_HIDDEN=1` and `ZEEDLE_SIZE=minimum|fullscreen`. To avoid loading an
+existing user configuration during fixture captures, set `ZEEDLE_CONFIG_PATH`
+to an empty or temporary file.
+
+## Project structure
+
+- `src/main.rs` — application shell, theme, navigation, pages, player and UI
+  tests.
+- `src/audio.rs` — Rodio playback worker, seeking, volume and spectrum sampling.
+- `src/library.rs` — local library scanning, metadata, cover art and LRC
+  loading.
+- `src/lyrics.rs` — lyric parsing and active-line lookup.
+- `src/spectrum.rs` — FFT spectrum analysis.
+- `src/config.rs` — shared TOML configuration and persistence.
+- `src/i18n.rs` and `locales/app.yml` — localized interface strings for six
+  languages.
+- `src/tray.rs` — Windows system tray icon and native menu.
+- `src/theme.rs`, `src/navigation.rs`, `src/sort.rs`, `src/playback.rs`,
+  `src/logger.rs`, `src/assets.rs` — theme tokens, page model, sorting,
+  playback state, logging and embedded assets.
+- `vendor/gpui-platform-windows` — vendored `gpui_platform_windows` 0.3.0 with
+  demand-driven frame wakeups for the `gpui-pre` backend.
+- `docs/screenshots/` — page screenshots used in this README.
+- `assets/` — application logo, generated cover artwork, Windows icon and
+  resources.
+
+The current build and test setup targets Windows; the system tray integration is
+Windows-only.
+
+## Credits
+
+Zeedle GPUI follows the desktop interaction model of the original
+[Zeedle](https://github.com/Jordan-Haidee/zeedle) music player.

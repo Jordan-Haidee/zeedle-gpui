@@ -120,6 +120,8 @@ GPUI 版本的五个页面、播放器、歌词、设置、元数据编辑和本
 
 - About 页更新为本项目信息（2026-12-19）：项目名改为 `Zeedle GPUI`，构建信息由 `Rodio 和 NSH` 改为 `Rodio 和 GPUI Kit`（链接 `https://gpui-kit.com`），GitHub 链接改为本项目仓库 `https://github.com/Jordan-Haidee/zeedle-gpui`；作者、版本与仓库地址改由 `Cargo.toml` 的 package metadata（`authors`、`version`、`repository`）提供，新增项目描述 `A GPUI Kit port of the Zeedle music player`。新增/更新回归测试 `about_page_links_to_this_project_and_gpui_kit`，断言旧 NSH 链接消失、GPUI Kit 与本项目仓库链接正确；离屏截图 `docs/screenshots/about.png` 及浅色/最小尺寸临时截图已复核 About 页面内容与链接文案。
 
+- README 与项目截图（2026-12-19）：新增英文 `README.md`，说明本项目定位、功能、快捷键、构建/测试、离屏截图入口与项目结构；新增 `docs/screenshots/{gallery,search,lyrics,settings,about,metadata-editor}.png` 六张深色主题离屏页面截图（fixture 数据、折叠侧栏），并将 `assets/logo.svg` 纳入资源。README 明确这是 GPUI Kit 移植版而非 NSH 项目；`cargo test --features offscreen` 65 项通过。
+
 ## 环境限制（无代码待办）
 
 - **多显示器/DPI**：当前环境只有单显示器 1920×1080、系统 DPI 115（125% 缩放）；最小化/最大化/恢复/关闭与托盘行为已通过真实窗口验证，但多显示器、跨屏窗口恢复无法在当前环境复核。参考项目本身也不持久化窗口位置。
