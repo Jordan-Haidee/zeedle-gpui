@@ -296,6 +296,13 @@ jobs:
             gh release upload "$GITHUB_REF_NAME" "${assets[@]}" \
               --repo "$GITHUB_REPOSITORY" \
               --clobber
+            # Re-pushing a deleted tag can leave the existing release unattached
+            # as a draft; make sure it stays published against the tag.
+            gh release edit "$GITHUB_REF_NAME" \
+              --repo "$GITHUB_REPOSITORY" \
+              --draft=false \
+              --tag "$GITHUB_REF_NAME" \
+              --title "$GITHUB_REF_NAME"
           else
             gh release create "$GITHUB_REF_NAME" "${assets[@]}" \
               --repo "$GITHUB_REPOSITORY" \
