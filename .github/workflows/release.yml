@@ -43,18 +43,43 @@ jobs:
         include:
           - name: Windows x64 (NSIS + WiX)
             os: windows-latest
+            arch: x86_64
+            formats: nsis,wix
+            artifacts: |
+              dist/*.exe
+              dist/*.msi
+          - name: Windows arm64 (NSIS + WiX)
+            os: windows-11-arm
+            arch: aarch64
             formats: nsis,wix
             artifacts: |
               dist/*.exe
               dist/*.msi
           - name: Linux x64 (Debian + AppImage)
             os: ubuntu-24.04
+            arch: x86_64
+            formats: deb,appimage
+            artifacts: |
+              dist/*.deb
+              dist/*.AppImage
+          - name: Linux arm64 (Debian + AppImage)
+            os: ubuntu-24.04-arm
+            arch: aarch64
             formats: deb,appimage
             artifacts: |
               dist/*.deb
               dist/*.AppImage
           - name: macOS arm64 (App Bundle + DMG)
             os: macos-15
+            arch: aarch64
+            formats: app,dmg
+            artifacts: |
+              dist/Zeedle.app
+              dist/*.dmg
+              dist/*.app.zip
+          - name: macOS x64 (App Bundle + DMG)
+            os: macos-15-intel
+            arch: x86_64
             formats: app,dmg
             artifacts: |
               dist/Zeedle.app
@@ -102,9 +127,10 @@ jobs:
           # appimagetool versions reject; pre-seed it as world-executable.
           runtime_dir="${XDG_CACHE_HOME:-$HOME/.cache}/.cargo-packager/AppImage"
           mkdir -p "$runtime_dir"
-          runtime="$runtime_dir/AppRun-x86_64"
+          runtime_name="AppRun-$(uname -m)"
+          runtime="$runtime_dir/$runtime_name"
           curl -fsSL --retry 3 -o "$runtime" \
-            "https://github.com/tauri-apps/binary-releases/releases/download/apprun-old/AppRun-x86_64"
+            "https://github.com/tauri-apps/binary-releases/releases/download/apprun-old/$runtime_name"
           chmod 0755 "$runtime"
 
       - name: Install cargo-packager
@@ -131,7 +157,7 @@ jobs:
             exit 1
           fi
           ditto -c -k --sequesterRsrc --keepParent "$app" \
-            "dist/Zeedle-${GITHUB_REF_NAME}-macos-aarch64.app.zip"
+            "dist/Zeedle-${GITHUB_REF_NAME}-macos-${{ matrix.arch }}.app.zip"
 
       - name: Verify packaged formats
         shell: bash
@@ -202,16 +228,16 @@ jobs:
             -name '*.exe' -o -name '*.msi' -o -name '*.deb' -o \
             -name '*.AppImage' -o -name '*.dmg' -o -name '*.app.zip' \
             \) | sort)
-          if [[ "${#files[@]}" -ne 6 ]]; then
-            echo "::error::Expected 6 release assets, found ${#files[@]}"
+          if [[ "${#files[@]}" -ne 12 ]]; then
+            echo "::error::Expected 12 release assets, found ${#files[@]}"
             printf '%s\n' "${files[@]}"
             find dist -type f -print
             exit 1
           fi
           for pattern in '*.exe' '*.msi' '*.deb' '*.AppImage' '*.dmg' '*.app.zip'; do
             count="$(find dist -type f -name "$pattern" | wc -l)"
-            if [[ "$count" -ne 1 ]]; then
-              echo "::error::Expected one $pattern asset, found $count"
+            if [[ "$count" -ne 2 ]]; then
+              echo "::error::Expected two $pattern assets (x64 and arm64), found $count"
               find dist -type f -print
               exit 1
             fi

@@ -24,10 +24,16 @@ jobs:
         include:
           - name: Windows x64
             os: windows-latest
+          - name: Windows arm64
+            os: windows-11-arm
           - name: Linux x64
             os: ubuntu-24.04
+          - name: Linux arm64
+            os: ubuntu-24.04-arm
           - name: macOS arm64
             os: macos-15
+          - name: macOS x64
+            os: macos-15-intel
 
     steps:
       - uses: actions/checkout@v4
@@ -75,6 +81,6 @@ jobs:
 
       - name: Run tests (LLVM on macOS)
         if: runner.os == 'macOS'
-        # Cranelift on arm64 macOS cannot compile the ctor `global_asm! sym`
-        # used by gpui_platform_macos, so run dev-profile tests with LLVM there.
+        # Cranelift on macOS cannot compile the ctor `global_asm! sym` used by
+        # gpui_platform_macos, so run dev-profile tests with LLVM there.
         run: cargo test --locked --features offscreen --config 'profile.dev.codegen-backend="llvm"'

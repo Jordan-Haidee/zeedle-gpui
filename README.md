@@ -156,13 +156,13 @@ empty or temporary file.
 
 - `.github/workflows/ci.yml` runs formatting, Clippy and
   `cargo test --locked --features offscreen` on Windows, Linux and macOS for
-  every push.
+  every push, on both x64 and arm64 GitHub-hosted runners.
 - `.github/workflows/release.yml` runs for a pushed version tag (for example
   `v0.1.0` or `0.1.0`). It validates the tag against `Cargo.toml`, produces the
   six cargo-packager formats on their native runners — macOS `.app` and `.dmg`,
-  Windows NSIS `.exe` and WiX `.msi`, Linux `.deb` and `.AppImage` — archives
-  the `.app` bundle as `.app.zip`, and publishes all six assets to the GitHub
-  Release. The artifacts are currently unsigned.
+  Windows NSIS `.exe` and WiX `.msi`, Linux `.deb` and `.AppImage` — for both
+  x64 and arm64, archives each `.app` bundle as `.app.zip`, and publishes all
+  twelve assets to the GitHub Release. The artifacts are currently unsigned.
 
 ## Project structure
 
