@@ -1451,257 +1451,239 @@ impl AppView {
                 .child(title)
         };
         let divider = || div().h(px(1.)).bg(border);
-        div()
-            .flex()
-            .flex_col()
-            .flex_1()
-            .min_h_0()
-            .when(self.show_spectrum, |pane| pane.pb(rems(60.0 / 16.0)))
-            .child(
-                div()
-                    .id("settings-scroll")
-                    .test_support()
-                    .track_scroll(&self.settings_scroll)
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .p_6()
-                    .gap_5()
-                    .child(
-                        card()
-                            .child(heading(playback))
-                            .child(divider())
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_col()
-                                    .gap_1p5()
-                                    .child(
-                                        div()
-                                            .text_size(rems(13.0 / 16.0))
-                                            .text_color(muted)
-                                            .child(music_directory.clone()),
-                                    )
-                                    .child(
-                                        div()
-                                            .flex()
-                                            .items_center()
-                                            .gap_2()
-                                            .child(
-                                                div()
-                                                    .h_8()
-                                                    .flex_1()
-                                                    .min_w_0()
-                                                    .flex()
-                                                    .items_center()
-                                                    .rounded(px(4.))
-                                                    .border_1()
-                                                    .border_color(input_border)
-                                                    .bg(raised)
-                                                    .px_3()
-                                                    .child(
-                                                        div()
-                                                            .truncate()
-                                                            .text_size(rems(13.0 / 16.0))
-                                                            .text_color(muted)
-                                                            .child(directory.clone()),
-                                                    ),
-                                            )
-                                            .child(
-                                                Button::new("browse")
-                                                    .label(browse.clone())
-                                                    .h_8()
-                                                    .px_3()
-                                                    .on_click(cx.listener(
-                                                        |this, _, window, cx| {
-                                                            this.choose_directory(window, cx);
-                                                        },
-                                                    )),
-                                            ),
-                                    ),
-                            )
-                            .child(
-                                Checkbox::new("spectrum")
-                                    .label(spectrum.clone())
-                                    .checked(self.show_spectrum)
-                                    .on_change(cx.listener(|this, checked, _, cx| {
-                                        this.show_spectrum = *checked;
-                                        if this.persist_config {
-                                            audio::set_spectrum_enabled(*checked);
-                                        }
-                                        this.persist_config();
-                                        cx.notify();
-                                    })),
-                            ),
-                    )
-                    .child(card().child(heading(window)).child(divider()).child(
-                        if self.tray.is_some() {
-                            Checkbox::new("close-to-tray")
-                                .label(close_to_tray.clone())
-                                .checked(self.close_to_tray)
-                                .on_change(cx.listener(|this, checked, _, cx| {
-                                    this.close_to_tray = *checked;
-                                    this.close_to_tray_flag.store(
-                                        *checked && this.tray.is_some() && this.hwnd.is_some(),
-                                        Ordering::Release,
-                                    );
-                                    this.persist_config();
-                                    cx.notify();
-                                }))
-                        } else {
-                            Checkbox::new("close-to-tray")
-                                .label(close_to_tray.clone())
-                                .checked(self.close_to_tray)
-                                .disabled(true)
-                                .tooltip(self.t("System tray integration is not available"))
-                        },
-                    ))
-                    .child(
-                        card()
-                            .child(heading(appearance))
-                            .child(divider())
-                            .child(
-                                Checkbox::new("follow-system")
-                                    .label(follow_system.clone())
-                                    .checked(self.follow_system)
-                                    .on_change(cx.listener(|this, checked, window, cx| {
-                                        this.follow_system = *checked;
-                                        if *checked {
-                                            theme::apply(
-                                                gpui_kit::component::ThemeMode::from(
-                                                    window.appearance(),
-                                                )
-                                                .is_dark(),
-                                                cx,
-                                            );
-                                        } else {
-                                            this.config.light_ui = !cx.theme().mode.is_dark();
-                                        }
-                                        this.persist_config();
-                                        cx.notify();
-                                    })),
-                            )
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_col()
-                                    .gap_1p5()
-                                    .child(
-                                        div()
-                                            .text_size(rems(13.0 / 16.0))
-                                            .text_color(muted)
-                                            .child(language_label.clone()),
-                                    )
-                                    .child(div().flex().gap_2().children(
-                                        i18n::Language::ALL.into_iter().map(|language| {
-                                            let code = language.code();
-                                            let label = language.label();
-                                            let selected = self.language == language;
-                                            let index = i18n::Language::ALL
-                                                .iter()
-                                                .position(|item| *item == language)
-                                                .unwrap_or_default();
-                                            let focus = language_focus[index].clone();
-                                            let focus_color = if selected { foreground } else { ring };
+        div().flex().flex_col().flex_1().min_h_0().child(
+            div()
+                .id("settings-scroll")
+                .test_support()
+                .track_scroll(&self.settings_scroll)
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_h_0()
+                .overflow_y_scroll()
+                .p_6()
+                .gap_5()
+                .child(
+                    card()
+                        .child(heading(playback))
+                        .child(divider())
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap_1p5()
+                                .child(
+                                    div()
+                                        .text_size(rems(13.0 / 16.0))
+                                        .text_color(muted)
+                                        .child(music_directory.clone()),
+                                )
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .gap_2()
+                                        .child(
                                             div()
-                                                .id(SharedString::from(format!("language-{code}")))
-                                                .test_support()
-                                                .role(Role::Button)
-                                                .aria_label(label)
-                                                .h(rems(26.0 / 16.0))
+                                                .h_8()
                                                 .flex_1()
                                                 .min_w_0()
                                                 .flex()
                                                 .items_center()
-                                                .justify_center()
                                                 .rounded(px(4.))
                                                 .border_1()
-                                                .border_color(if selected {
-                                                    primary
-                                                } else {
-                                                    input_border
-                                                })
-                                                .bg(if selected { primary } else { button })
-                                                .track_focus(&focus)
-                                                .focus_visible(move |style| {
-                                                    style.border_2().border_color(focus_color)
-                                                })
-                                                .hover(move |style| {
-                                                    if selected {
-                                                        style.bg(primary)
-                                                    } else {
-                                                        style.bg(button_hover)
-                                                    }
-                                                })
-                                                .active(move |style| {
-                                                    if selected {
-                                                        style.bg(primary)
-                                                    } else {
-                                                        style.bg(button_active)
-                                                    }
-                                                })
-                                                .on_mouse_down(
-                                                    MouseButton::Left,
-                                                    cx.listener(move |this, _, window, cx| {
-                                                        window.focus(
-                                                            &this.language_focus[index],
-                                                            cx,
-                                                        );
-                                                    }),
-                                                )
-                                                .on_key_down(cx.listener(
-                                                    move |this, event: &KeyDownEvent, window, cx| {
-                                                        let next = match event.keystroke.key.as_str()
-                                                        {
-                                                            "left" => Some((index + 5) % 6),
-                                                            "right" => Some((index + 1) % 6),
-                                                            _ => None,
-                                                        };
-                                                        if let Some(next) = next {
-                                                            this.set_language(
-                                                                i18n::Language::ALL[next],
-                                                                window,
-                                                                cx,
-                                                            );
-                                                            window.focus(
-                                                                &this.language_focus[next],
-                                                                cx,
-                                                            );
-                                                            cx.stop_propagation();
-                                                        } else if matches!(
-                                                            event.keystroke.key.as_str(),
-                                                            "enter" | "space"
-                                                        ) {
-                                                            this.set_language(
-                                                                language, window, cx,
-                                                            );
-                                                            cx.stop_propagation();
-                                                        }
-                                                    },
-                                                ))
-                                                .on_click(cx.listener(
-                                                    move |this, _, window, cx| {
-                                                        this.set_language(language, window, cx);
-                                                    },
-                                                ))
+                                                .border_color(input_border)
+                                                .bg(raised)
+                                                .px_3()
                                                 .child(
                                                     div()
                                                         .truncate()
-                                                        .text_size(rems(14.0 / 16.0))
-                                                        .text_color(if selected {
-                                                            primary_foreground
-                                                        } else {
-                                                            foreground
-                                                        })
-                                                        .child(label),
-                                                )
-                                        }),
-                                    )),
-                            ),
-                    ),
-            )
+                                                        .text_size(rems(13.0 / 16.0))
+                                                        .text_color(muted)
+                                                        .child(directory.clone()),
+                                                ),
+                                        )
+                                        .child(
+                                            Button::new("browse")
+                                                .label(browse.clone())
+                                                .h_8()
+                                                .px_3()
+                                                .on_click(cx.listener(|this, _, window, cx| {
+                                                    this.choose_directory(window, cx);
+                                                })),
+                                        ),
+                                ),
+                        )
+                        .child(
+                            Checkbox::new("spectrum")
+                                .label(spectrum.clone())
+                                .checked(self.show_spectrum)
+                                .on_change(cx.listener(|this, checked, _, cx| {
+                                    this.show_spectrum = *checked;
+                                    if this.persist_config {
+                                        audio::set_spectrum_enabled(*checked);
+                                    }
+                                    this.persist_config();
+                                    cx.notify();
+                                })),
+                        ),
+                )
+                .child(card().child(heading(window)).child(divider()).child(
+                    if self.tray.is_some() {
+                        Checkbox::new("close-to-tray")
+                            .label(close_to_tray.clone())
+                            .checked(self.close_to_tray)
+                            .on_change(cx.listener(|this, checked, _, cx| {
+                                this.close_to_tray = *checked;
+                                this.close_to_tray_flag.store(
+                                    *checked && this.tray.is_some() && this.hwnd.is_some(),
+                                    Ordering::Release,
+                                );
+                                this.persist_config();
+                                cx.notify();
+                            }))
+                    } else {
+                        Checkbox::new("close-to-tray")
+                            .label(close_to_tray.clone())
+                            .checked(self.close_to_tray)
+                            .disabled(true)
+                            .tooltip(self.t("System tray integration is not available"))
+                    },
+                ))
+                .child(
+                    card()
+                        .child(heading(appearance))
+                        .child(divider())
+                        .child(
+                            Checkbox::new("follow-system")
+                                .label(follow_system.clone())
+                                .checked(self.follow_system)
+                                .on_change(cx.listener(|this, checked, window, cx| {
+                                    this.follow_system = *checked;
+                                    if *checked {
+                                        theme::apply(
+                                            gpui_kit::component::ThemeMode::from(
+                                                window.appearance(),
+                                            )
+                                            .is_dark(),
+                                            cx,
+                                        );
+                                    } else {
+                                        this.config.light_ui = !cx.theme().mode.is_dark();
+                                    }
+                                    this.persist_config();
+                                    cx.notify();
+                                })),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap_1p5()
+                                .child(
+                                    div()
+                                        .text_size(rems(13.0 / 16.0))
+                                        .text_color(muted)
+                                        .child(language_label.clone()),
+                                )
+                                .child(div().flex().gap_2().children(
+                                    i18n::Language::ALL.into_iter().map(|language| {
+                                        let code = language.code();
+                                        let label = language.label();
+                                        let selected = self.language == language;
+                                        let index = i18n::Language::ALL
+                                            .iter()
+                                            .position(|item| *item == language)
+                                            .unwrap_or_default();
+                                        let focus = language_focus[index].clone();
+                                        let focus_color = if selected { foreground } else { ring };
+                                        div()
+                                            .id(SharedString::from(format!("language-{code}")))
+                                            .test_support()
+                                            .role(Role::Button)
+                                            .aria_label(label)
+                                            .h(rems(26.0 / 16.0))
+                                            .flex_1()
+                                            .min_w_0()
+                                            .flex()
+                                            .items_center()
+                                            .justify_center()
+                                            .rounded(px(4.))
+                                            .border_1()
+                                            .border_color(if selected {
+                                                primary
+                                            } else {
+                                                input_border
+                                            })
+                                            .bg(if selected { primary } else { button })
+                                            .track_focus(&focus)
+                                            .focus_visible(move |style| {
+                                                style.border_2().border_color(focus_color)
+                                            })
+                                            .hover(move |style| {
+                                                if selected {
+                                                    style.bg(primary)
+                                                } else {
+                                                    style.bg(button_hover)
+                                                }
+                                            })
+                                            .active(move |style| {
+                                                if selected {
+                                                    style.bg(primary)
+                                                } else {
+                                                    style.bg(button_active)
+                                                }
+                                            })
+                                            .on_mouse_down(
+                                                MouseButton::Left,
+                                                cx.listener(move |this, _, window, cx| {
+                                                    window.focus(&this.language_focus[index], cx);
+                                                }),
+                                            )
+                                            .on_key_down(cx.listener(
+                                                move |this, event: &KeyDownEvent, window, cx| {
+                                                    let next = match event.keystroke.key.as_str() {
+                                                        "left" => Some((index + 5) % 6),
+                                                        "right" => Some((index + 1) % 6),
+                                                        _ => None,
+                                                    };
+                                                    if let Some(next) = next {
+                                                        this.set_language(
+                                                            i18n::Language::ALL[next],
+                                                            window,
+                                                            cx,
+                                                        );
+                                                        window
+                                                            .focus(&this.language_focus[next], cx);
+                                                        cx.stop_propagation();
+                                                    } else if matches!(
+                                                        event.keystroke.key.as_str(),
+                                                        "enter" | "space"
+                                                    ) {
+                                                        this.set_language(language, window, cx);
+                                                        cx.stop_propagation();
+                                                    }
+                                                },
+                                            ))
+                                            .on_click(cx.listener(move |this, _, window, cx| {
+                                                this.set_language(language, window, cx);
+                                            }))
+                                            .child(
+                                                div()
+                                                    .truncate()
+                                                    .text_size(rems(14.0 / 16.0))
+                                                    .text_color(if selected {
+                                                        primary_foreground
+                                                    } else {
+                                                        foreground
+                                                    })
+                                                    .child(label),
+                                            )
+                                    }),
+                                )),
+                        ),
+                ),
+        )
     }
     fn render_metadata_editor(&self, cx: &mut Context<Self>) -> Div {
         let Some(editor) = self.editor.as_ref() else {
@@ -4939,7 +4921,7 @@ mod ui_tests {
     }
 
     #[gpui_kit::test]
-    async fn settings_scroll_stops_above_the_spectrum_band(cx: &mut TestAppContext) {
+    async fn settings_scroll_matches_content_pane_bounds(cx: &mut TestAppContext) {
         cx.update(gpui_kit::init);
         let (handle, _) = cx
             .update(|cx| {
@@ -4969,10 +4951,17 @@ mod ui_tests {
             let scroll = window.find("settings-scroll").bounds();
             let spectrum = window.find("spectrum-view").bounds();
             assert!(
-                scroll.bottom().as_f32() <= spectrum.origin.y.as_f32() + 0.5,
-                "settings content must stay above the spectrum band"
+                (scroll.bottom().as_f32() - pane.bottom().as_f32()).abs() < 0.5,
+                "settings scroll should fill the content pane like the reference"
             );
             assert!((spectrum.bottom().as_f32() - pane.bottom().as_f32()).abs() < 0.5);
+            for language in ["en", "zh", "es", "fr", "de", "ru"] {
+                let bounds = window.find(format!("language-{language}")).bounds();
+                assert!(
+                    bounds.bottom().as_f32() <= pane.bottom().as_f32() + 0.5,
+                    "language-{language} should be visible at the default size"
+                );
+            }
         })
         .unwrap();
     }

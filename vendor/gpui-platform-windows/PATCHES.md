@@ -24,5 +24,8 @@ busy processing paints and frame requests at ~60 Hz.
   real frame request. Hidden, minimized, or cloaked windows are skipped without
   latching a frame signal.
 - Stop paths wake the worker so teardown does not wait for another refresh.
+- Apply the requested initial window placement immediately with `SW_HIDE` when a
+  window is created hidden, so offscreen/lazy windows render at the requested
+  bounds before first show.
 
 Upstream: https://github.com/zed-industries/zed (gpui snapshot 0.3.0).

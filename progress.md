@@ -122,6 +122,8 @@ GPUI 版本的五个页面、播放器、歌词、设置、元数据编辑和本
 
 - README 与项目截图（2026-12-19）：新增英文 `README.md`，说明本项目定位、功能、快捷键、构建/测试、离屏截图入口与项目结构；新增 `docs/screenshots/{gallery,search,lyrics,settings,about,metadata-editor}.png` 六张深色主题离屏页面截图，使用真实曲库中的 `Love Story - Taylor Swift`（与原 nsh 项目截图同一首歌，封面、歌词、1:09 / 03:56 播放状态与折叠侧栏一致），并将 `assets/logo.svg` 纳入资源。离屏截图新增 `ZEEDLE_LIBRARY=1` 真实曲库入口与 `ZEEDLE_POSITION=<seconds>` 位置覆盖；修复离屏 `from_config` 将预加载曲库赋值放在 `persist_config` 分支内导致真实曲库截图空白的问题，新增 `preloaded_library_restores_current_song_in_offscreen_capture` 回归测试；无交互截图时将指针移出窗口避免残留 hover。README 明确这是 GPUI Kit 移植版而非 NSH 项目；`cargo test --features offscreen` 66 项通过。
 
+- README 截图窗口尺寸对齐 nsh（2026-12-19）：修复 vendored `gpui_platform_windows` 隐藏窗口延迟应用 `initial_placement` 的问题——此前离屏捕获沿用 `CW_USEDEFAULT` 默认窗口尺寸（约 1187×622 逻辑像素、1422×745 输出像素），现于 `show=false` 时以 `SW_HIDE` 立即 `SetWindowPlacement`，窗口按请求的 900×510 逻辑尺寸渲染，六张 README 截图输出尺寸与 nsh 项目一致为 1078×611。同步移除 Settings 滚动区额外预留的 60px 频谱带，使默认尺寸下 Appearance 卡片与语言分段完整可见，与 nsh 参考布局一致；回归测试更新为 `settings_scroll_matches_content_pane_bounds`，断言滚动区贴合内容区底边且六个语言按钮均在窗口内。`cargo test --features offscreen` 66 项通过，Clippy 与格式检查通过。
+
 ## 环境限制（无代码待办）
 
 - **多显示器/DPI**：当前环境只有单显示器 1920×1080、系统 DPI 115（125% 缩放）；最小化/最大化/恢复/关闭与托盘行为已通过真实窗口验证，但多显示器、跨屏窗口恢复无法在当前环境复核。参考项目本身也不持久化窗口位置。

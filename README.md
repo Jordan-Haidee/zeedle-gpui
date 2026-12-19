@@ -56,7 +56,9 @@ Playback shortcuts are suppressed while a text field is being edited.
 The captures below show the Windows application in English with the dark theme,
 collapsed sidebar, spectrum enabled and the same track as the reference
 project's screenshots: "Love Story" by Taylor Swift playing at 01:09 / 03:56.
-They are rendered offscreen from the local music library.
+They are rendered offscreen from the local music library at the default
+900×510 window size (1078×611 exported pixels), matching the reference
+project's README captures.
 
 ### Music library
 
