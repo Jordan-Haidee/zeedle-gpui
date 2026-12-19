@@ -7,7 +7,7 @@ authors = ["Jordan Haidee"]
 repository = "https://github.com/Jordan-Haidee/zeedle-gpui"
 
 [package.metadata.packager]
-productName = "Zeedle"
+productName = "Zeedle GPUI"
 identifier = "com.jordanhaidee.zeedle"
 description = "A GPUI Kit port of the Zeedle music player"
 longDescription = """

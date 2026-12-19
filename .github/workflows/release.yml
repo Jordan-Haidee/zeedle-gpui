@@ -77,7 +77,7 @@ jobs:
             arch: aarch64
             formats: app,dmg
             artifacts: |
-              dist/Zeedle.app
+              dist/Zeedle GPUI.app
               dist/*.dmg
               dist/*.app.zip
           - name: macOS x64 (App Bundle + DMG)
@@ -85,7 +85,7 @@ jobs:
             arch: x86_64
             formats: app,dmg
             artifacts: |
-              dist/Zeedle.app
+              dist/Zeedle GPUI.app
               dist/*.dmg
               dist/*.app.zip
 
@@ -170,7 +170,7 @@ jobs:
             fi
             # create-dmg can leave the mounted volume behind when hdiutil
             # temporarily reports "Resource busy"; detach and retry.
-            hdiutil detach -force /Volumes/Zeedle >/dev/null 2>&1 || true
+            hdiutil detach -force "/Volumes/Zeedle GPUI" >/dev/null 2>&1 || true
             rm -rf dist
             sleep 5
           done
@@ -180,7 +180,7 @@ jobs:
         if: runner.os == 'macOS'
         shell: bash
         run: |
-          app="dist/Zeedle.app"
+          app="dist/Zeedle GPUI.app"
           if [[ ! -d "$app" ]]; then
             echo "::error::cargo-packager did not produce $app"
             find dist -maxdepth 2 -print
@@ -229,8 +229,8 @@ jobs:
                   exit 1
                 fi
               done
-              if [[ ! -d "dist/Zeedle.app" ]]; then
-                echo "::error::Missing dist/Zeedle.app"
+              if [[ ! -d "dist/Zeedle GPUI.app" ]]; then
+                echo "::error::Missing dist/Zeedle GPUI.app"
                 exit 1
               fi
               ;;
