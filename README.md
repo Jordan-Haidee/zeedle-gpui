@@ -30,7 +30,8 @@ and a native audio, metadata and spectrum backend powered by Rodio and Rust.
   for previous and next track.
 - Edit song metadata, album art and lyrics from the library.
 - Optionally keep Zeedle running in the system tray when closing the window, and
-  show, rescan or exit from the tray menu.
+  show, rescan or exit from the tray menu, on Windows, macOS and Linux/BSD
+  (StatusNotifierItem).
 - Switch between English, Chinese, Spanish, French, German and Russian, and
   follow the system appearance or choose light or dark manually.
 - Persist library, playback, language, appearance, sidebar and tray settings in
@@ -90,6 +91,10 @@ project's README captures.
   pins the toolchain and uses Cranelift for development builds as configured in
   `.cargo/config.toml`.
 - Windows with the MSVC build tools and Windows SDK when building on Windows.
+- On Linux/BSD, a StatusNotifierItem-capable panel is required for the tray
+  icon, plus `libxcb` for hiding/showing X11 windows. The tray backend uses
+  KSNI, so GTK and libappindicator packages are not required. On Wayland,
+  closing to the tray minimizes the window while keeping the tray icon active.
 - The pinned toolchain can be installed with:
 
   ```powershell
@@ -159,18 +164,20 @@ empty or temporary file.
 - `src/config.rs` — shared TOML configuration and persistence.
 - `src/i18n.rs` and `locales/app.yml` — localized interface strings for six
   languages.
-- `src/tray.rs` — Windows system tray icon and native menu.
+- `src/tray.rs` — cross-platform system tray icon, localized menu and native
+  window hide/show helpers built on `tray-icon`.
 - `src/theme.rs`, `src/navigation.rs`, `src/sort.rs`, `src/playback.rs`,
   `src/logger.rs`, `src/assets.rs` — theme tokens, page model, sorting,
   playback state, logging and embedded assets.
 - `vendor/gpui-platform-windows` — vendored `gpui_platform_windows` 0.3.0 with
   demand-driven frame wakeups for the `gpui-pre` backend.
 - `docs/screenshots/` — page screenshots used in this README.
-- `assets/` — application logo, generated cover artwork, Windows icon and
-  resources.
+- `assets/` — application logo, generated cover artwork, tray icon, Windows
+  icon and resources.
 
-The current build and test setup targets Windows; the system tray integration is
-Windows-only.
+The automated test and screenshot pipeline is currently validated on Windows;
+the tray integration uses the native `tray-icon` backends on Windows, macOS and
+Linux/BSD.
 
 ## Credits
 

@@ -124,6 +124,8 @@ GPUI 版本的五个页面、播放器、歌词、设置、元数据编辑和本
 
 - README 截图窗口尺寸对齐 nsh（2026-12-19）：修复 vendored `gpui_platform_windows` 隐藏窗口延迟应用 `initial_placement` 的问题——此前离屏捕获沿用 `CW_USEDEFAULT` 默认窗口尺寸（约 1187×622 逻辑像素、1422×745 输出像素），现于 `show=false` 时以 `SW_HIDE` 立即 `SetWindowPlacement`，窗口按请求的 900×510 逻辑尺寸渲染，六张 README 截图输出尺寸与 nsh 项目一致为 1078×611。同步移除 Settings 滚动区额外预留的 60px 频谱带，使默认尺寸下 Appearance 卡片与语言分段完整可见，与 nsh 参考布局一致；回归测试更新为 `settings_scroll_matches_content_pane_bounds`，断言滚动区贴合内容区底边且六个语言按钮均在窗口内。`cargo test --features offscreen` 66 项通过，Clippy 与格式检查通过。
 
+- 系统托盘跨平台化（2026-12-19）：移除 Windows 专用的手写 `Shell_NotifyIconW` 托盘线程，改用 `tray-icon` 0.28（`with_id("zeedle")`、菜单快捷键、本地化 `show/rescan/exit`、左键点击显示窗口、右键菜单）；Linux/BSD 启用 `ksni`（StatusNotifierItem）后端，避免 GTK/libappindicator 系统依赖。托盘图标 Windows 复用嵌入的 `icon.ico` 资源，macOS/Linux 解码新增的 64×64 `assets/tray-icon.png`。窗口显示/隐藏改为跨平台 `NativeWindow` 句柄：Windows 保持 `ShowWindowAsync`，macOS 通过 `NSView -> NSWindow` 的 `orderOut:` / `makeKeyAndOrderFront:` 实现，X11 通过 `xcb` 的 `MapWindow` / `UnmapWindow` 实现，Wayland/未知后端回退到最小化/激活窗口；托盘事件线程改为 `crossbeam-channel::select!` 统一转发到现有 `async-channel` 命令通道。新增托盘菜单 ID 映射与 PNG 图标解码回归测试，`cargo test --features offscreen` 68 项通过；Windows 隐藏启动实测日志出现 `system tray ready`，Clippy 与格式检查通过。
+
 ## 环境限制（无代码待办）
 
 - **多显示器/DPI**：当前环境只有单显示器 1920×1080、系统 DPI 115（125% 缩放）；最小化/最大化/恢复/关闭与托盘行为已通过真实窗口验证，但多显示器、跨屏窗口恢复无法在当前环境复核。参考项目本身也不持久化窗口位置。

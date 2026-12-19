@@ -12,26 +12,32 @@ offscreen = ["gpui-kit/test-support"]
 [dependencies]
 async-channel = "2"
 chrono = "0.4"
+crossbeam-channel = "0.5"
 env_logger = "0.11"
 gpui-kit = { version = "1", default-features = false, features = ["gpui-pre", "component", "assets"] }
 home = "0.5"
 log = "0.4"
 lofty = "0.24"
+png = "0.18"
+raw-window-handle = "0.6"
 rodio = "0.22.2"
 rustfft = "6.2"
 rfd = "0.15"
 serde = { version = "1", features = ["derive"] }
 toml = "0.8"
+tray-icon = { version = "0.28", default-features = false, features = ["ksni"] }
 
 [target.'cfg(windows)'.dependencies]
-raw-window-handle = "0.6"
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
-    "Win32_Graphics_Gdi",
-    "Win32_System_LibraryLoader",
-    "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+xcb = "1.7"
 
 [dev-dependencies]
 gpui-kit = { version = "1", default-features = false, features = ["gpui-pre", "component", "assets", "test-support"] }

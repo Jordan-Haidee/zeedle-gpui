@@ -92,7 +92,7 @@ struct AppView {
     close_to_tray: bool,
     close_to_tray_flag: Arc<AtomicBool>,
     tray: Option<tray::TrayController>,
-    hwnd: Option<isize>,
+    native_window: Option<tray::NativeWindow>,
     config: config::Config,
     config_base: config::Config,
     persist_config: bool,
@@ -239,7 +239,7 @@ impl AppView {
             close_to_tray: false,
             close_to_tray_flag: Arc::new(AtomicBool::new(false)),
             tray: None,
-            hwnd: None,
+            native_window: None,
             config: config::Config::default(),
             config_base: config::Config::default(),
             persist_config: false,
@@ -284,33 +284,29 @@ impl AppView {
         view.config_base = config;
         view.persist_config = !cfg!(feature = "offscreen");
         if view.persist_config {
-            view.hwnd = tray::native_window_handle(window);
-            if let Some(hwnd) = view.hwnd {
-                view.hwnd = Some(hwnd);
-                match tray::TrayController::spawn(view.tray_labels()) {
-                    Ok(tray) => view.tray = Some(tray),
-                    Err(error) => log::error!("failed to initialize system tray: {error}"),
-                }
+            view.native_window = tray::native_window_handle(window);
+            match tray::TrayController::spawn(view.tray_labels()) {
+                Ok(tray) => view.tray = Some(tray),
+                Err(error) => log::error!("failed to initialize system tray: {error}"),
             }
             if view.tray.is_none() {
                 view.close_to_tray = false;
             }
-            let intercept_close = view.close_to_tray && view.tray.is_some() && view.hwnd.is_some();
+            let intercept_close = view.close_to_tray && view.tray.is_some();
             view.close_to_tray_flag
                 .store(intercept_close, Ordering::Release);
-            if let Some(hwnd) = view.hwnd {
-                let close_to_tray = Arc::clone(&view.close_to_tray_flag);
-                window.on_window_should_close(cx, move |_, cx| {
-                    if close_to_tray.load(Ordering::Acquire) {
-                        log::info!("hiding Zeedle window in the system tray");
-                        tray::hide_window(hwnd);
-                    } else {
-                        log::info!("closing Zeedle from the window close button");
-                        cx.quit();
-                    }
-                    false
-                });
-            }
+            let native_window = view.native_window;
+            let close_to_tray = Arc::clone(&view.close_to_tray_flag);
+            window.on_window_should_close(cx, move |window, cx| {
+                if close_to_tray.load(Ordering::Acquire) {
+                    log::info!("hiding Zeedle window in the system tray");
+                    tray::hide_window(native_window, window);
+                } else {
+                    log::info!("closing Zeedle from the window close button");
+                    cx.quit();
+                }
+                false
+            });
             audio::set_volume(view.volume);
             audio::set_spectrum_enabled(view.show_spectrum);
             view.start_tray_command_listener(window, cx);
@@ -540,9 +536,7 @@ impl AppView {
                     let mut exit = false;
                     match command {
                         tray::TrayCommand::ShowWindow => {
-                            if let Some(hwnd) = view.hwnd {
-                                tray::show_window(hwnd);
-                            }
+                            tray::show_window(view.native_window, window);
                             window.activate_window();
                             window.focus(&view.focus, cx);
                         }
@@ -1536,7 +1530,7 @@ impl AppView {
                             .on_change(cx.listener(|this, checked, _, cx| {
                                 this.close_to_tray = *checked;
                                 this.close_to_tray_flag.store(
-                                    *checked && this.tray.is_some() && this.hwnd.is_some(),
+                                    *checked && this.tray.is_some() && this.native_window.is_some(),
                                     Ordering::Release,
                                 );
                                 this.persist_config();
