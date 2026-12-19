@@ -3150,7 +3150,7 @@ impl Render for AppView {
                                 div()
                                     .text_size(rems(13.0 / 16.0))
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .child("Zeedle"),
+                                    .child("Zeedle GPUI"),
                             ),
                     )
                     .child(

@@ -144,7 +144,7 @@ fn build_tray(labels: TrayLabels) -> Result<TrayState, String> {
     let tray = TrayIconBuilder::new()
         .with_id("zeedle")
         .with_icon(icon)
-        .with_tooltip("Zeedle")
+        .with_tooltip("Zeedle GPUI")
         .with_menu(Box::new(menu))
         .with_menu_on_left_click(false)
         .build()
