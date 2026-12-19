@@ -24,13 +24,15 @@ impl MultiWriter {
 
 impl Write for MultiWriter {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        self.console.write_all(bytes)?;
+        // A Windows GUI-subsystem build may have no attached console, so a
+        // console write failure must not prevent writing the log file.
+        let _ = self.console.write_all(bytes);
         self.file.write_all(bytes)?;
         Ok(bytes.len())
     }
 
     fn flush(&mut self) -> io::Result<()> {
-        self.console.flush()?;
+        let _ = self.console.flush();
         self.file.flush()
     }
 }
@@ -101,7 +103,8 @@ pub fn init_default_logger(path: Option<&Path>) {
         match build_logger(&path, Box::new(io::stdout())) {
             Ok(logger) => {
                 if let Err(error) = log::set_boxed_logger(Box::new(logger)) {
-                    eprintln!(
+                    let _ = writeln!(
+                        io::stderr(),
                         "could not initialize Zeedle logger at {}: {error}",
                         path.display()
                     );
@@ -109,7 +112,13 @@ pub fn init_default_logger(path: Option<&Path>) {
                     log::set_max_level(LevelFilter::Info);
                 }
             }
-            Err(error) => eprintln!("could not open Zeedle log {}: {error}", path.display()),
+            Err(error) => {
+                let _ = writeln!(
+                    io::stderr(),
+                    "could not open Zeedle log {}: {error}",
+                    path.display()
+                );
+            }
         }
 
         let previous_hook = std::panic::take_hook();

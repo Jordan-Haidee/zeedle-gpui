@@ -149,12 +149,32 @@ jobs:
         with:
           tool: cargo-packager@0.11.8
 
+      - name: Disable Spotlight indexing (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          # Spotlight indexing a freshly mounted image can keep hdiutil from
+          # detaching it while create-dmg builds the DMG.
+          sudo mdutil -a -i off || true
+
       - name: Package application
         shell: bash
         env:
           APPIMAGE_EXTRACT_AND_RUN: "1"
         run: |
-          cargo packager --release --formats "${{ matrix.formats }}" --out-dir dist
+          for attempt in 1 2 3; do
+            if cargo packager --release --formats "${{ matrix.formats }}" --out-dir dist; then
+              break
+            fi
+            if [[ "${{ runner.os }}" != "macOS" || "$attempt" -eq 3 ]]; then
+              exit 1
+            fi
+            # create-dmg can leave the mounted volume behind when hdiutil
+            # temporarily reports "Resource busy"; detach and retry.
+            hdiutil detach -force /Volumes/Zeedle >/dev/null 2>&1 || true
+            rm -rf dist
+            sleep 5
+          done
           ls -la dist
 
       - name: Archive macOS app bundle
