@@ -149,7 +149,8 @@ config pointing at "Love Story" by Taylor Swift, using `ZEEDLE_POSITION=25`
 (73 for the lyrics page, so the highlighted line matches the reference). Additional
 capture switches include `ZEEDLE_FIXTURE=1` for synthetic fixture data,
 `ZEEDLE_ROWS=<n>`, `ZEEDLE_EXPANDED=1`, `ZEEDLE_LANG=de|ru|fr|es|zh`,
-`ZEEDLE_HIDDEN=1` and `ZEEDLE_SIZE=minimum|fullscreen`. To avoid loading an
+`ZEEDLE_SPECTRUM=0`, `ZEEDLE_FOLLOW_SYSTEM=1`, `ZEEDLE_HIDDEN=1` and
+`ZEEDLE_SIZE=minimum|fullscreen`. To avoid loading an
 existing user configuration during captures, set `ZEEDLE_CONFIG_PATH` to an
 empty or temporary file.
 

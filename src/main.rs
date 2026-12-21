@@ -3362,10 +3362,12 @@ fn main() {
                         let mut view = view;
                         view.page = capture_page;
                         view.expanded = std::env::var("ZEEDLE_EXPANDED").as_deref() == Ok("1");
-                        view.follow_system = false;
+                        view.follow_system =
+                            std::env::var("ZEEDLE_FOLLOW_SYSTEM").as_deref() == Ok("1");
                         view.play_mode = config::PlayMode::InOrder;
                         view.volume = 1.0;
-                        view.show_spectrum = true;
+                        view.show_spectrum = std::env::var("ZEEDLE_SPECTRUM")
+                            .map_or(true, |value| value != "0");
                         view.sort = Sort::default();
                         if capture_fixture {
                             view.songs = vec![
@@ -3436,15 +3438,24 @@ fn main() {
                             }
                             view.paused = false;
                             view.seeking = false;
+                            // A quiet, position-dependent wave keeps the
+                            // captured spectrum at the low amplitude of real
+                            // playback instead of filling the whole band.
+                            let phase_offset = view.position_seconds * 0.11;
                             view.spectrum = (0..48)
                                 .map(|index| {
-                                    let phase = index as f32 * 0.47;
-                                    (0.16
-                                        + phase.sin().abs() * 0.44
-                                        + (phase * 2.7).cos().abs() * 0.16)
-                                        .clamp(0.05, 1.0)
+                                    let phase = index as f32 * 0.47 + phase_offset;
+                                    (0.05
+                                        + phase.sin().abs() * 0.18
+                                        + (phase * 2.7).cos().abs() * 0.08)
+                                        .clamp(0.03, 0.32)
                                 })
                                 .collect();
+                            if view.page == Page::Settings {
+                                // Match the reference capture: the settings
+                                // screen is shown without an active spectrum.
+                                view.spectrum = vec![0.0; 48];
+                            }
                             view.sync_progress_slider(window, cx);
                         } else {
                             view.songs.clear();
