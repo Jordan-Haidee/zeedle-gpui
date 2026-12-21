@@ -127,7 +127,12 @@ jobs:
             libxcb-xfixes0-dev \
             libxkbcommon-dev \
             libxkbcommon-x11-dev \
-            libvulkan1
+            libvulkan1 \
+            mold
+
+      - name: Verify mold linker (Linux)
+        if: runner.os == 'Linux'
+        run: mold --version
 
       - name: Pre-seed AppImage runtime permissions
         if: runner.os == 'Linux'

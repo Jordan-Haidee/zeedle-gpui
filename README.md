@@ -158,15 +158,15 @@ empty or temporary file.
   `cargo test --locked --features offscreen` on Windows, Linux and macOS for
   every push, on both x64 and arm64 GitHub-hosted runners.
 - `.github/workflows/release.yml` runs for a pushed version tag (for example
-  `v0.1.1` or `0.1.1`). It validates the tag against `Cargo.toml`, produces the
+  `v0.1.2` or `0.1.2`). It validates the tag against `Cargo.toml`, produces the
   six cargo-packager formats on their native runners — macOS `.app` and `.dmg`,
   Windows NSIS `.exe` and WiX `.msi`, Linux `.deb` and `.AppImage` — for both
   x64 and arm64 (WiX `.msi` is x64 only because WiX 3.11 cannot target arm64),
   archives each `.app` bundle as `.app.zip`, and publishes all eleven assets to
   the GitHub Release. Every installer is renamed to a uniform
   `zeedle-gpui-<version>-<os>-<arch>` scheme (for example
-  `zeedle-gpui-0.1.1-windows-x64-setup.exe` or
-  `zeedle-gpui-0.1.1-macos-arm64.dmg`) before publishing. The artifacts are
+  `zeedle-gpui-0.1.2-windows-x64-setup.exe` or
+  `zeedle-gpui-0.1.2-macos-arm64.dmg`) before publishing. The artifacts are
   currently unsigned.
 
 ## Project structure
