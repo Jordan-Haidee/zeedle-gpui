@@ -3263,6 +3263,54 @@ impl Render for AppView {
     }
 }
 
+#[cfg(feature = "offscreen")]
+/// Decode the real audio around `position` and run the same FFT analysis as
+/// live playback, so captured screenshots show the song's actual spectrum.
+fn capture_spectrum(path: &std::path::Path, position: f32) -> Vec<f32> {
+    use rodio::Source;
+
+    let Ok(file) = std::fs::File::open(path) else {
+        return spectrum::default_spectrum();
+    };
+    let Ok(source) = rodio::Decoder::try_from(file) else {
+        return spectrum::default_spectrum();
+    };
+    let channels = source.channels().get() as usize;
+    let sample_rate = source.sample_rate().get() as usize;
+    let mut source = source.skip_duration(Duration::from_secs_f32(position.max(0.0)));
+    let mut analyzer = spectrum::SpectrumAnalyzer::new();
+    let mut bars = spectrum::default_spectrum();
+    let mut left = Vec::with_capacity(spectrum::FFT_SIZE);
+    let mut right = Vec::with_capacity(spectrum::FFT_SIZE);
+    let mut frame_index = 0;
+    let mut frames = 0;
+    let target_frames = sample_rate.saturating_mul(2);
+    for sample in source.by_ref() {
+        if frames >= target_frames {
+            break;
+        }
+        if channels <= 1 {
+            left.push(sample);
+            right.push(sample);
+        } else if frame_index == 0 {
+            left.push(sample);
+        } else if frame_index == 1 {
+            right.push(sample);
+        }
+        frame_index += 1;
+        if frame_index >= channels {
+            frame_index = 0;
+            frames += 1;
+        }
+        if left.len() >= spectrum::FFT_SIZE && right.len() >= spectrum::FFT_SIZE {
+            bars = analyzer.analyze(&left, &right);
+            left.clear();
+            right.clear();
+        }
+    }
+    bars
+}
+
 fn main() {
     logger::init_default_logger(None);
     application().with_assets(assets::AppAssets).run(|cx| {
@@ -3438,19 +3486,12 @@ fn main() {
                             }
                             view.paused = false;
                             view.seeking = false;
-                            // A quiet, position-dependent wave keeps the
-                            // captured spectrum at the low amplitude of real
-                            // playback instead of filling the whole band.
-                            let phase_offset = view.position_seconds * 0.11;
-                            view.spectrum = (0..48)
-                                .map(|index| {
-                                    let phase = index as f32 * 0.47 + phase_offset;
-                                    (0.05
-                                        + phase.sin().abs() * 0.18
-                                        + (phase * 2.7).cos().abs() * 0.08)
-                                        .clamp(0.03, 0.32)
-                                })
-                                .collect();
+                            let position = view.position_seconds;
+                            view.spectrum = view
+                                .current_path
+                                .as_deref()
+                                .map(|path| capture_spectrum(path, position))
+                                .unwrap_or_else(spectrum::default_spectrum);
                             if view.page == Page::Settings {
                                 // Match the reference capture: the settings
                                 // screen is shown without an active spectrum.

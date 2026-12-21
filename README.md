@@ -146,7 +146,9 @@ Use `ZEEDLE_QUERY=<text>` to search, `ZEEDLE_POSITION=<seconds>` to override the
 restored playback position, and `ZEEDLE_EDITOR=1` to open the metadata editor.
 The README screenshots were captured with `ZEEDLE_LIBRARY=1` and a temporary
 config pointing at "Love Story" by Taylor Swift, using `ZEEDLE_POSITION=25`
-(73 for the lyrics page, so the highlighted line matches the reference). Additional
+(73 for the lyrics page, so the highlighted line matches the reference). The
+spectrum band is analyzed from the real audio at that position with the same
+FFT pipeline as playback, not synthetic data. Additional
 capture switches include `ZEEDLE_FIXTURE=1` for synthetic fixture data,
 `ZEEDLE_ROWS=<n>`, `ZEEDLE_EXPANDED=1`, `ZEEDLE_LANG=de|ru|fr|es|zh`,
 `ZEEDLE_SPECTRUM=0`, `ZEEDLE_FOLLOW_SYSTEM=1`, `ZEEDLE_HIDDEN=1` and
