@@ -189,6 +189,50 @@ jobs:
           ditto -c -k --sequesterRsrc --keepParent "$app" \
             "dist/Zeedle-${GITHUB_REF_NAME}-macos-${{ matrix.arch }}.app.zip"
 
+      - name: Normalize package names
+        shell: bash
+        run: |
+          # Every published installer uses the zeedle-gpui-<version>-<os>-<arch>
+          # prefix regardless of the product name cargo-packager embeds.
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)"
+          case "${{ runner.os }}" in
+            Windows) os="windows" ;;
+            Linux) os="linux" ;;
+            macOS) os="macos" ;;
+          esac
+          arch="${{ matrix.arch }}"
+          case "$arch" in
+            x86_64) arch="x64" ;;
+            aarch64) arch="arm64" ;;
+          esac
+          rename() {
+            local pattern="$1" suffix="$2" file
+            file="$(find dist -maxdepth 1 -type f -name "$pattern" -print -quit)"
+            if [[ -z "$file" ]]; then
+              echo "::error::No file matching $pattern in dist"
+              find dist -maxdepth 2 -print
+              exit 1
+            fi
+            mv "$file" "dist/zeedle-gpui-${version}-${os}-${arch}${suffix}"
+          }
+          case "$os" in
+            windows)
+              rename '*.exe' '-setup.exe'
+              if [[ "${{ matrix.formats }}" == *wix* ]]; then
+                rename '*.msi' '.msi'
+              fi
+              ;;
+            linux)
+              rename '*.deb' '.deb'
+              rename '*.AppImage' '.AppImage'
+              ;;
+            macos)
+              rename '*.dmg' '.dmg'
+              rename '*.app.zip' '.app.zip'
+              ;;
+          esac
+          ls -la dist
+
       - name: Verify packaged formats
         shell: bash
         run: |
@@ -239,7 +283,7 @@ jobs:
       - name: Upload package artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: Zeedle-${{ github.ref_name }}-${{ runner.os }}-${{ runner.arch }}
+          name: zeedle-gpui-${{ github.ref_name }}-${{ runner.os }}-${{ matrix.arch }}
           path: ${{ matrix.artifacts }}
           if-no-files-found: error
 
@@ -255,7 +299,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: dist
-          pattern: Zeedle-${{ github.ref_name }}-*
+          pattern: zeedle-gpui-${{ github.ref_name }}-*
           merge-multiple: false
 
       - name: Verify six release assets
@@ -280,6 +324,12 @@ jobs:
             if [[ "$count" -ne "$expected" ]]; then
               echo "::error::Expected $expected $pattern assets, found $count"
               find dist -type f -print
+              exit 1
+            fi
+          done
+          for file in "${files[@]}"; do
+            if [[ "$(basename "$file")" != zeedle-gpui-* ]]; then
+              echo "::error::Release asset does not use the zeedle-gpui- prefix: $file"
               exit 1
             fi
           done
