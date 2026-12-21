@@ -145,7 +145,8 @@ cargo run --features offscreen
 Use `ZEEDLE_QUERY=<text>` to search, `ZEEDLE_POSITION=<seconds>` to override the
 restored playback position, and `ZEEDLE_EDITOR=1` to open the metadata editor.
 The README screenshots were captured with `ZEEDLE_LIBRARY=1` and a temporary
-config pointing at "Love Story" by Taylor Swift at 69 seconds. Additional
+config pointing at "Love Story" by Taylor Swift, using `ZEEDLE_POSITION=25`
+(73 for the lyrics page, so the highlighted line matches the reference). Additional
 capture switches include `ZEEDLE_FIXTURE=1` for synthetic fixture data,
 `ZEEDLE_ROWS=<n>`, `ZEEDLE_EXPANDED=1`, `ZEEDLE_LANG=de|ru|fr|es|zh`,
 `ZEEDLE_HIDDEN=1` and `ZEEDLE_SIZE=minimum|fullscreen`. To avoid loading an
