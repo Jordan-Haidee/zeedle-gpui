@@ -3313,6 +3313,16 @@ fn capture_spectrum(path: &std::path::Path, position: f32) -> Vec<f32> {
 
 fn main() {
     logger::init_default_logger(None);
+
+    // Keep one running window per user session; a second launch exits at once.
+    // The guard lives for the whole of main, so it is released on exit.
+    let instance =
+        single_instance::SingleInstance::new("Zeedle GPUI").expect("create single-instance guard");
+    if !instance.is_single() {
+        log::warn!("Zeedle GPUI is already running; exiting this instance");
+        return;
+    }
+
     application().with_assets(assets::AppAssets).run(|cx| {
         init(cx);
         let startup_config = config::Config::load();

@@ -1,6 +1,6 @@
 [package]
 name = "zeedle-gpui"
-version = "0.1.2"
+version = "0.1.3"
 edition = "2024"
 description = "A GPUI Kit port of the Zeedle music player"
 authors = ["Jordan Haidee"]
@@ -67,6 +67,7 @@ rodio = "0.22.2"
 rustfft = "6.2"
 rfd = "0.15"
 serde = { version = "1", features = ["derive"] }
+single-instance = "0.3.3"
 toml = "0.8"
 tray-icon = { version = "0.28", default-features = false, features = ["ksni"] }
 
