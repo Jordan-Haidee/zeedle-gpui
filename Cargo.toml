@@ -88,9 +88,3 @@ gpui-kit = { version = "1.1.0", default-features = false, features = ["gpui-fast
 
 [build-dependencies]
 embed-resource = "3"
-
-# gpui_platform_windows 0.3.0 polls vsync and invalidates every window at
-# 60 Hz even when nothing requests a frame. Vendor it with demand-driven frame
-# wakeups so the gpui-pre backend polls only when a view actually requests one.
-[patch.crates-io]
-gpui_platform_windows = { path = "vendor/gpui-platform-windows" }
