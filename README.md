@@ -191,7 +191,8 @@ empty or temporary file.
   `src/logger.rs`, `src/assets.rs` — theme tokens, page model, sorting,
   playback state, logging and embedded assets.
 - `vendor/gpui-platform-windows` — vendored `gpui_platform_windows` 0.3.0 with
-  demand-driven frame wakeups for the `gpui-pre` backend.
+  demand-driven frame wakeups for the optional `gpui-pre` backend; it is not
+  part of the default `gpui-fast` dependency graph.
 - `docs/screenshots/` — page screenshots used in this README.
 - `assets/` — application logo, generated cover artwork, tray icon, Windows
   icon and resources.

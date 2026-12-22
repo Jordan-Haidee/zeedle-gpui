@@ -17,7 +17,7 @@ mod tray;
 use gpui_kit::assets::IconName;
 use gpui_kit::base::Link;
 use gpui_kit::base::motion::{Easing, Transition, transition};
-use gpui_kit::prelude::FluentBuilder;
+use gpui_kit::prelude::*;
 #[cfg(feature = "offscreen")]
 use gpui_kit::test::{TestEventExt, TestWindowExt};
 use gpui_kit::{
@@ -1501,6 +1501,7 @@ impl AppView {
                                         )
                                         .child(
                                             Button::new("browse")
+                                                .accessibility_id("browse")
                                                 .label(browse.clone())
                                                 .h_8()
                                                 .px_3()
@@ -1705,7 +1706,13 @@ impl AppView {
                         .text_color(muted)
                         .child(label),
                 )
-                .child(Input::new(input).id(id).w_full().bg(raised))
+                .child(
+                    Input::new(input)
+                        .id(id)
+                        .accessibility_id(SharedString::from(format!("editor.{id}")))
+                        .w_full()
+                        .bg(raised),
+                )
         };
         let mut lyrics = div()
             .id("edit-lyrics-preview")
@@ -1814,6 +1821,7 @@ impl AppView {
                                     )
                                     .child(
                                         Button::new("edit-cover")
+                                            .accessibility_id("edit-cover")
                                             .label(self.t("Select cover image"))
                                             .small()
                                             .h_8()
@@ -1857,6 +1865,7 @@ impl AppView {
                                     .child(lyrics)
                                     .child(
                                         Button::new("edit-lyrics")
+                                            .accessibility_id("edit-lyrics")
                                             .label(self.t("Select LRC file"))
                                             .small()
                                             .h_8()
@@ -1895,6 +1904,7 @@ impl AppView {
                             .gap_2()
                             .child(
                                 Button::new("edit-cancel")
+                                    .accessibility_id("edit-cancel")
                                     .label(self.t("Cancel"))
                                     .small()
                                     .h_8()
@@ -1906,6 +1916,7 @@ impl AppView {
                             )
                             .child(
                                 Button::new("edit-save")
+                                    .accessibility_id("edit-save")
                                     .label(if editor.saving {
                                         self.t("Saving…")
                                     } else {
@@ -1983,6 +1994,7 @@ impl AppView {
                             .gap_2()
                             .child(
                                 Button::new("delete-cancel")
+                                    .accessibility_id("delete-cancel")
                                     .label(self.t("Cancel"))
                                     .small()
                                     .h_7()
@@ -1994,6 +2006,7 @@ impl AppView {
                             )
                             .child(
                                 Button::new("delete-confirm")
+                                    .accessibility_id("delete-confirm")
                                     .label(self.t("Delete song"))
                                     .danger()
                                     .small()
@@ -2381,6 +2394,7 @@ impl AppView {
                                         Slider::new(&self.progress_slider)
                                             .horizontal()
                                             .tab_stop(false)
+                                            .accessibility_id("player.progress")
                                             .accessibility_label(self.t("Playback progress"))
                                             .w_full()
                                             .h_full()
@@ -2665,6 +2679,7 @@ impl AppView {
                                                         .child(
                                                             Slider::new(&self.volume_slider)
                                                                 .vertical()
+                                                                .accessibility_id("player.volume")
                                                                 .accessibility_label(
                                                                     self.t("Volume"),
                                                                 )
@@ -2971,6 +2986,7 @@ impl Render for AppView {
                             .child(
                                 Input::new(&self.search)
                                     .id("song-search")
+                                    .accessibility_id("search.input")
                                     .small()
                                     .appearance(false)
                                     .cleanable(true),
