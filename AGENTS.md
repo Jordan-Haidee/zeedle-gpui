@@ -43,6 +43,10 @@ There are no tests in the repository yet. Add focused unit tests beside the code
 
 The repository has no commit history yet, so no established commit convention can be inferred. Use concise imperative subjects, such as `Add settings window` or `Fix startup state`. Pull requests should explain the user-visible change, list validation commands and results, link related issues when applicable, and include screenshots for UI changes.
 
+## Agent Working Rules
+
+- Never run brute-force filesystem searches such as `find / -maxdepth N`. Locate things with targeted methods instead: known paths, `ls` of the relevant directory, `rg --files`/`rg -g` scoped to a project or home directory, `git ls-files`, or registry/tool caches under the relevant `CARGO_HOME`.
+
 ## Configuration & Generated Files
 
 Keep `Cargo.lock` committed for reproducible application builds. Do not commit `target/` output or credentials; keep machine-specific secrets outside the repository.
